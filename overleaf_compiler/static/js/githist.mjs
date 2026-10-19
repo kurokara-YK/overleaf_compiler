@@ -159,6 +159,7 @@ async function show() {
 
 // ---- その版の PDF ----
 let pages = [];   // { div, vp, idx: { s, map, items } }
+let histDoc = null;
 let drawn = [];   // 描いた印（画面の px）。赤線つき PDF に焼き込むのに使う
 async function renderPdf(my, b) {
   const url = `/api/gitpdf${qs({ to: sel.to, main: b.main })}`;
@@ -183,6 +184,8 @@ async function renderPdf(my, b) {
   if (my !== token) return;
   pages = out;
   $("ghPages").replaceChildren(...out.map((p) => p.div));
+  if (histDoc && histDoc !== doc) histDoc.loadingTask.destroy().catch(() => {});   // 前に見た版を片付ける（フォントを溜めない）
+  histDoc = doc;
 }
 
 // ページの文字を、空白を除き NFKC で揃えた1本の文字列にする。map は各文字が元のどの item の何文字目か

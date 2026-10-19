@@ -101,7 +101,7 @@ function showConflict() {
 }
 $("takeOuter").onclick = () => {
   const t = active, r = t.conflict;
-  t.conflict = null; setDocText(t, r.text); t.saved = r.text; t.mtime = r.mtime;
+  t.conflict = null; t.saved = r.text; t.mtime = r.mtime; setDocText(t, r.text);   // 先に保存済みにしてから描く（● を残さない）
   showConflict(); saveState("外の内容を読み込んだ");
 };
 $("keepMine").onclick = () => { const t = active; t.mtime = t.conflict.mtime; t.conflict = null; showConflict(); save(t); };
@@ -113,7 +113,7 @@ export async function pullOuter(mtimes) {
     const r = await api(`/api/read?path=${enc(p)}`);
     if (!tabs.has(p) || r.mtime === t.mtime) continue;
     if (isDirty(t)) { t.conflict = { text: r.text, mtime: r.mtime }; showConflict(); }
-    else { setDocText(t, r.text); t.saved = r.text; t.mtime = r.mtime; saveState(`${p} を外の変更で更新した`); }
+    else { t.saved = r.text; t.mtime = r.mtime; setDocText(t, r.text); saveState(`${p} を外の変更で更新した`); }
   }
 }
 export function jumpTo(line, ch = 0, len = 0) {

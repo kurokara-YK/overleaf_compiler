@@ -112,7 +112,7 @@ def preview(tex: Path, fmt: str) -> dict:
 #   最初の見出しより前（題目・著者・概要）は1段、そこから2段にする。字は BIZ UDP 明朝と Times New Roman、見出しは BIZ UDP ゴシックと Arial
 #   （Windows にも入っているので、渡した相手の Word でも同じ字で出る）
 MINCHO, GOTHIC = "BIZ UDP明朝", "BIZ UDPゴシック"   # 日本語。英数字は Times New Roman・Arial
-WORD_VERSION = 4   # 作り方を変えたら上げる（前に組んだものを使わない）
+WORD_VERSION = 7   # 作り方を変えたら上げる（前に組んだものを使わない）
 WORD_CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "overleaf-compiler" / "word"
 
 

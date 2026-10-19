@@ -1,6 +1,7 @@
 """組版。1回だけ組む build と、保存のたびに組み直す常駐（Watcher）の2通り。
 
-Watcher は速さのために、変更のたびの組版を「エンジン1回 ＋ PDF 化」にする。
+latexmkrc がある原稿は、保存時にも latexmk で設定を適用する。
+設定の無い原稿は速さのために「エンジン1回 ＋ PDF 化」にする。
 - ファイルの更新を 0.25 秒ごとに見る。ブラウザで保存したときは poke() で待たずに始める
 - プリアンブルを読み込んだ状態を保存した形式（mylatexformat）を使い、毎回の読み込みを省く
 - 参照・文献の組み直しが要るとき（ログに出る）や .bib が変わったときだけ、続けて latexmk で組み直す
@@ -18,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from .project import latexmk_args
+from .project import has_latexmkrc, latexmk_args
 from .report import summarize
 
 _BASE = ["latexmk", "-synctex=1", "-interaction=nonstopmode", "-file-line-error"]
@@ -97,6 +98,7 @@ class Watcher:
         self._fmt_bad = False                # 保存形式が合わない原稿。以後は使わない
         self._fmt_verified = False           # 保存形式で一度でも組めたか
         self._bib_state: tuple = ()
+        self._config_state: tuple = ()
         self._undef_cites: set[str] = set()
         self.on_change = None                # 外でファイルが変わったときに呼ぶ（変更履歴に残すため）
 
@@ -204,6 +206,7 @@ class Watcher:
                 or [{"file": None, "line": None, "msg": "組版に失敗した"}]
         self._learn_engine()
         self._bib_state = self._bibs()
+        self._config_state = self._configs()
         self._undef_cites = set(summarize(self.tex)["undefined_cites"])
         self._finish(rc == 0, errs, "全体", t0)
         if rc == 0:
@@ -211,6 +214,10 @@ class Watcher:
 
     def _incremental(self) -> None:
         """変更のたびの組版。エンジン1回 ＋ PDF 化。要るときだけ続けて latexmk で組み直す。"""
+        # Perl の設定はエンジン名だけでは再現できない（フォントマップ、環境変数、
+        # dvipdfmx の引数など）。保存時も latexmk に任せ、設定の削除時も推定し直す。
+        if has_latexmkrc(self.tex.parent) or self._configs() != self._config_state:
+            return self._full(force=True)
         if not self._engine or self._bibs() != self._bib_state:
             return self._full()   # エンジンが分からない、または .bib が変わった
         t0 = self._begin()
@@ -277,7 +284,7 @@ class Watcher:
 
     def _prepare_fmt(self) -> None:
         """プリアンブルが変わっていれば形式を作り直す。作れない原稿では使わない。"""
-        if self._fmt_bad or self._engine not in _FMT_OK or not shutil.which(self._engine):
+        if has_latexmkrc(self.tex.parent) or self._fmt_bad or self._engine not in _FMT_OK or not shutil.which(self._engine):
             self._fmt = None
             return
         key = self._preamble_key()
@@ -319,6 +326,11 @@ class Watcher:
     def _bibs(self) -> tuple:
         return tuple(sorted((str(f), f.stat().st_mtime_ns) for f in self.tex.parent.rglob("*.bib")))
 
+    def _configs(self) -> tuple:
+        return tuple((name, (self.tex.parent / name).read_bytes()
+                      if (self.tex.parent / name).is_file() else None)
+                     for name in ("latexmkrc", ".latexmkrc"))
+
     def _snapshot(self) -> dict:
         """原稿が読み込んでいるファイル（.fls に出る、原稿のフォルダの中のもの）と .bib の更新時刻。"""
         base, out = self.tex.parent.resolve(), self.pdf.resolve()
@@ -331,6 +343,10 @@ class Watcher:
                     if p.is_relative_to(base) and p != out and not p.name.endswith(_GENERATED):
                         files.add(p)
         files.update(self.tex.parent.rglob("*.bib"))
+        # latexmkrc と dvipdfmx のマップは TeX の .fls に出ない。存在しない設定も
+        # None として記録しておき、後から追加・削除した場合を検知する。
+        files.update(base / name for name in ("latexmkrc", ".latexmkrc"))
+        files.update(base.rglob("*.map"))
         snap = {}
         for f in files:
             try:

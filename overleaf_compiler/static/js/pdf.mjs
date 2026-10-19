@@ -1,16 +1,17 @@
 // PDF の表示（pdf.js）。描画・拡大縮小・ページ番号と、画面の位置と PDF の座標（pt、左上が原点）の変換
 import * as pdfjs from "/static/pdfjs/pdf.min.mjs";
 import { $, bus, url } from "./util.mjs";
+import { PDFJS_OPTS } from "./pdf-options.mjs";
 
 pdfjs.GlobalWorkerOptions.workerSrc = "/static/pdfjs/pdf.worker.min.mjs";
 export { pdfjs };
-export const PDFJS_OPTS = { cMapUrl: "/static/pdfjs/cmaps/", cMapPacked: true,
-                            standardFontDataUrl: "/static/pdfjs/standard_fonts/", wasmUrl: "/static/pdfjs/wasm/" };
+export { PDFJS_OPTS };
 export const viewer = $("viewer"), pagesEl = $("pages");
 export let scale = null;          // 1pt が何 px か
 export let version = -1;          // 表示している PDF の版（サーバの組版の回数）
 export let rendering = false;
 export let pageSizes = [];        // 各ページの大きさ（pt）
+let shown = null;                 // 画面に出している PDF（次の版を出したら片付ける）
 export let pdfDoc = null;          // 表示している PDF（pagefit.mjs が最後のページの埋まり具合を測る）
 let pendingReload = false, zoomMode = "fit", zoomRatio = 1;
 export function setVersion(v) { version = v; }
@@ -53,6 +54,9 @@ export async function loadPdf() {
     }
     await Promise.all(jobs);           // 全ページを描き終えてから差し替える（ちらつかない）
     pagesEl.replaceChildren(...frag.children);
+    // 前の版の PDF のワーカーと描画資源を解放する。
+    if (shown && shown !== doc) shown.loadingTask.destroy().catch(() => {});
+    shown = doc;
     viewer.scrollTop = top * zoomRatio; viewer.scrollLeft = left * zoomRatio;
     zoomRatio = 1;
     $("empty").style.display = "none";

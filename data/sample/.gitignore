@@ -1,0 +1,23 @@
+# LaTeX の中間生成物（overleaf-compiler が作った .gitignore）
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.dvi
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex.gz
+*.synctex(busy)
+*.toc
+*.lof
+*.lot
+*.xdv
+*-SAVE-ERROR
+# overleaf-compiler の作業用のファイル
+*.overleaf-compiler-tmp
+.overleaf-compiler-serve.json

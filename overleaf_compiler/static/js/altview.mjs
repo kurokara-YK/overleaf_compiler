@@ -129,7 +129,10 @@ async function loadWord() {
   }
   await Promise.all(jobs);
   $("altbody").replaceChildren(...out);
+  if (wordDoc && wordDoc !== doc) wordDoc.loadingTask.destroy().catch(() => {});   // 前の版を片付ける（フォントを溜めない）
+  wordDoc = doc;
 }
+let wordDoc = null;
 // 文字を選ぶと「✎ ここで直す」。前後の文字といっしょに .tex から探して直す
 const wbtn = document.createElement("button");
 wbtn.id = "wEdit"; wbtn.textContent = "✎ ここで直す"; wbtn.hidden = true;

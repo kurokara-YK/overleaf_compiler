@@ -19,6 +19,7 @@ import { homeItemAct } from "./home.mjs";
 import { webAct } from "./appmode.mjs";
 import { info } from "./state.mjs";
 import { setPreviewFmt } from "./altview.mjs";
+import { chooseFonts } from "./fonts.mjs";
 
 // 原稿のメニュー（ヘッダの原稿名）。Overleaf のプロジェクト名のメニューと同じ
 $("ptitle").onclick = (e) => { e.stopPropagation(); const r = $("ptitle").getBoundingClientRect(); openMenu("mProject", r.left, r.bottom + 4); };
@@ -76,6 +77,7 @@ function shortcuts() {
 export async function runAct(a) {
   const [k, v] = a.split(":");
   switch (k) {
+    case "fonts": return chooseFonts();
     case "newFile": return newFile();
     case "newFolder": return newFolder();
     case "upload": return $("tUpload").click();

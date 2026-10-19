@@ -108,6 +108,19 @@ class Project:
                 "vscode_dir": str(t.parent)}
 
     # ---- エディタ ----
+    def font_settings(self, _=None) -> dict:
+        from . import fonts
+        return {**fonts.info(self.tex), "mtime": sync.mtime(self.tex)}
+
+    def set_fonts(self, body: dict) -> dict:
+        from . import fonts
+        source = sync.read_file(self.tex, self.root)
+        if body.get("mtime") != source["mtime"]:
+            raise sync.SyncError("原稿が変更されています。フォント設定を開き直してください")
+        japanese = fonts.bundle(self.tex, body["japanese"])   # このPCのフォントは原稿フォルダへ複製する
+        text = fonts.updated(self.tex, source["text"], japanese, body["latin"])
+        return self.write({"path": self.tex.name, "text": text, "mtime": source["mtime"]})
+
     def tree(self, _=None) -> dict:
         return {"main": self.tex.name, "files": list_tree(self.tex)}
 

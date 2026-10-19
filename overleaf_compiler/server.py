@@ -125,7 +125,7 @@ def make_handler(app: App):
                    "/api/goto_source": "goto_source", "/api/goto_pdf": "goto_pdf",
                    "/api/wordcount": "wordcount", "/api/history": "history_list",
                    "/api/history_diff": "history_diff", "/api/history_view": "history_view",
-                   "/api/comments": "comments_list", "/api/preview": "preview"}
+                   "/api/comments": "comments_list", "/api/preview": "preview", "/api/fonts": "font_settings"}
             if u.path in per:
                 return self._api(lambda arg: getattr(app.project(q), per[u.path])(arg), q)
             # 右のチャット欄。?c= のタブの会話（chats.py）。新しい出来事が出るまで待って返す
@@ -189,7 +189,7 @@ def make_handler(app: App):
             per = {"/api/write": "write", "/api/recompile": "recompile", "/api/newfile": "newfile",
                    "/api/newfolder": "newfolder", "/api/rename": "rename_file", "/api/delete": "delete",
                    "/api/replace": "replace", "/api/text_replace": "text_replace", "/api/history_restore": "history_restore", "/api/comment": "comment",
-                   "/api/history_label": "history_label", "/api/copy": "copy_project"}
+                   "/api/history_label": "history_label", "/api/copy": "copy_project", "/api/fonts": "set_fonts"}
             if u.path in per:
                 return self._api(lambda arg: getattr(app.project(q), per[u.path])(arg), body)
             # 右のチャット欄。/api/chat/<名前>?c=<タブ> をそのタブの会話の同じ名前のメソッドへ
