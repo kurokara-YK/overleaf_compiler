@@ -92,6 +92,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") { closeMenus(); hidePops(); hideSel(); }
 });
 window.addEventListener("beforeunload", (e) => { if (dirty()) e.preventDefault(); });
+window.ocDirty = dirty;   // 外側のタブ（shell.mjs）が、タブを閉じる前に保存していない変更があるかを聞く
 // ブラウザの戻る・進む。URL（?p= ?view= ?dir=）の画面へ移る
 window.addEventListener("popstate", async () => {
   const q = new URLSearchParams(location.search), p = q.get("p"), view = q.get("view"), dir = q.get("dir") || "";

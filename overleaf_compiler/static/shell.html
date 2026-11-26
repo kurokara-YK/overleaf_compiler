@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>overleaf-compiler</title>
+<link rel="icon" href="data:,">
+<script>/* テーマを最初の描画の前に決める（index.html と同じ判定） */
+try { const t = localStorage.getItem("oc.theme") || "system";
+  document.documentElement.dataset.theme = t === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
+} catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
+<link rel="stylesheet" href="/static/css/base.css">
+<link rel="stylesheet" href="/static/css/shell.css">
+</head>
+<body>
+<!-- 上のタブの帯（Vivaldi のタブ）。各タブの中身は今の画面（/ide）を iframe で開く -->
+<div id="strip">
+  <div id="tabs"></div>
+  <button id="plus" title="新しいタブ（Ctrl+Alt+N）">＋</button>
+  <span id="tools"></span>
+</div>
+<!-- タブの中身。#layer に並べ方（分割と境目）を描き、#frames の iframe をその枠の上へ重ねる。
+     iframe は DOM の中で動かすと読み直されるので、#frames から動かさず、位置と大きさだけを変える -->
+<div id="stage">
+  <div id="layer"></div>
+  <div id="frames"></div>
+  <div id="hint" hidden></div>
+</div>
+<div class="menu" id="ctx"></div>
+<script type="module" src="/static/js/shell.mjs"></script>
+</body>
+</html>

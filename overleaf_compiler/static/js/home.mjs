@@ -102,11 +102,15 @@ function renderList() {
       d.onclick = (e) => {
         if (itemMenu(e, f)) return;
         const main = e.target.closest("button.main"), ren = e.target.closest("button.rename");
+        const nt = (e.ctrlKey || e.metaKey) && shell();   // Ctrl＋クリックは新しいタブで開く
+        if (nt && (main || f.default)) return shell().open(`/ide?p=${enc(main ? main.dataset.tex : f.default)}`);
         if (main) return openProject(main.dataset.tex);
         if (ren) return renameAndOpen(ren.dataset.file, ren.dataset.name);
         if (f.default) return openProject(f.default);
         d.classList.remove("pulse"); void d.offsetWidth; d.classList.add("pulse");
       };
+      // 中クリックも新しいタブで開く
+      d.onauxclick = (e) => { if (e.button === 1 && f.default && shell()) { e.preventDefault(); shell().open(`/ide?p=${enc(f.default)}`); } };
     }
     list.appendChild(d);
   }
@@ -155,6 +159,7 @@ function itemMenu(e, f) {
   e.stopPropagation();
   menuItem = f;
   $("mHomeZipNote").textContent = f.kind === "project" ? "Overleaf 用の .zip" : ".zip";
+  $("mHomeNewTab").hidden = !(shell() && f.default);
   const r = e.target.getBoundingClientRect();
   openMenu("mHomeItem", r.left - 180, r.bottom + 2);
   return true;
@@ -162,6 +167,7 @@ function itemMenu(e, f) {
 export async function homeItemAct(v) {
   const f = menuItem;
   if (!f) return;
+  if (v === "newtab") { if (shell() && f.default) shell().open(`/ide?p=${enc(f.default)}`); return; }
   if (v === "download") { location.href = `/api/item_zip?path=${enc(f.dir)}`; return; }
   if (v === "github") { const g = await import("./gitpage.mjs"); return g.openGit({ mode: "data", dir: f.dir }); }
   if (v === "rename") {
@@ -176,8 +182,11 @@ export async function homeItemAct(v) {
     catch (e) { msg(e.message, "err"); }
   }
 }
-// このタブで原稿を開く（ほかのタブの原稿はそのまま）
+// 外側のタブ（shell.mjs）の窓口。タブの中で開いているときだけある
+function shell() { try { return window.parent !== window && window.parent.ocShell || null; } catch { return null; } }
+// このタブで原稿を開く（ほかのタブの原稿はそのまま）。同じ原稿がほかのタブで開いていれば、そのタブへ移る
 async function openProject(tex) {
+  if (shell()?.focusProject(tex, window)) return;
   try {
     const r = await post("/api/open", { tex, t: tab.t });
     setTabProject(r.rel);

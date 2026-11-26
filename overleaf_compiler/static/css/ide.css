@@ -299,3 +299,15 @@ body.history #menubar, body.history .editor-only { display: none !important; }
 .alt-docx #altbody { background: none; width: auto; padding: 0; box-shadow: none; min-height: 0; }
 #wEdit { position: fixed; z-index: 50; font-size: 12.5px; padding: 3px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .wpage .wimg { display: block; width: 100%; height: 100%; user-select: none; }
+
+/* 外側のタブで狭く並べたとき（iframe の幅で判定する）。横にはみ出して横のスクロールが出ないように、
+   左の欄・エディタ・PDF の最小の幅を小さくし、上部のバーと下の帯は1行のまま切る */
+#ide { overflow: hidden; }
+header { overflow: hidden; }
+.brand { white-space: nowrap; }
+#edfoot { white-space: nowrap; overflow: hidden; }
+#edfoot #saveState { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 820px) {
+  #side { min-width: 0; }
+  #editor, #preview { min-width: 120px; }
+}

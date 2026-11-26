@@ -71,7 +71,9 @@ def make_handler(app: App):
         def do_GET(self):
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
-            if u.path == "/":
+            if u.path == "/":      # 外側のタブ（Vivaldi のようなタブ・並べて表示）。中身は /ide を iframe で開く
+                return self._send(200, (STATIC / "shell.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/ide":   # 1つのタブの中身（一覧・エディタ・PDF）
                 return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
             if u.path == "/pdf":
                 try:

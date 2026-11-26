@@ -14,7 +14,7 @@ export function url(path) {
 export function pushUrl(q, push = true) {
   const u = new URLSearchParams();
   for (const k of ["p", "view", "dir"]) if (q[k]) u.set(k, q[k]);
-  const s = u.toString().replace(/%2F/g, "/"), next = "/" + (s ? `?${s}` : "");
+  const s = u.toString().replace(/%2F/g, "/"), next = location.pathname + (s ? `?${s}` : "");   // /ide（タブの中身）
   if (location.pathname + location.search !== next) history[push ? "pushState" : "replaceState"](null, "", next);
 }
 // タブの原稿を変える（URL も変える。複製したタブ・再読み込みでも同じ原稿が開く）

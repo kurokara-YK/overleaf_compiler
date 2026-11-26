@@ -47,7 +47,14 @@ $("layout").onclick = (e) => { const b = e.target.closest("button[data-l]"); if 
 
 // ---- 境目のドラッグで幅を変える（次回も同じ）----
 $("side").style.width = `${store.get("oc.sideW", 250)}px`;
-$("editor").style.width = `${store.get("oc.editorW", Math.round(innerWidth * 0.4))}px`;
+// エディタの幅は、画面の幅に対する割合で覚える。外側のタブで並べて狭くなっても、PDF の欄が押し出されないように
+// （前は px で覚えていた。oc.editorW しか無ければ、それを今の幅で割合に直す）
+function editorRatio() {
+  const r = parseFloat(store.get("oc.editorR", ""));
+  if (r > 0.1 && r < 0.9) return r;
+  return Math.min(0.75, Math.max(0.2, (parseInt(store.get("oc.editorW", "0"), 10) || innerWidth * 0.4) / innerWidth));
+}
+$("editor").style.width = `${(editorRatio() * 100).toFixed(2)}%`;
 function drag(handle, onMove, onDone) {
   handle.addEventListener("mousedown", (e) => {
     if (e.target.closest("button")) return;
@@ -61,4 +68,8 @@ drag($("sideGrip"), (e) => { $("side").style.width = `${Math.max(160, Math.min(5
 drag($("split"), (e) => {
   const left = $("editor").getBoundingClientRect().left;
   $("editor").style.width = `${Math.max(200, Math.min(innerWidth - left - 240, e.clientX - left))}px`;
-}, () => { store.set("oc.editorW", parseInt($("editor").style.width)); cm.refresh(); refit(); });
+}, () => {
+  const r = $("editor").getBoundingClientRect().width / ($("ide").clientWidth || innerWidth);
+  store.set("oc.editorR", r.toFixed(4)); $("editor").style.width = `${(r * 100).toFixed(2)}%`;
+  cm.refresh(); refit();
+});

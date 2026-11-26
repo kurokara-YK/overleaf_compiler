@@ -1,0 +1,67 @@
+/* 外側のタブ（shell.html）：タブの帯・並べた画面の枠・境目・ドラッグの目印 */
+html, body { overflow: hidden; }
+body { display: flex; flex-direction: column; background: var(--edge); }
+
+/* ---- タブの帯 ---- */
+#strip { height: 36px; flex: 0 0 36px; display: flex; align-items: flex-end; gap: 4px; padding: 5px 6px 0;
+  background: var(--edge); user-select: none; }
+#tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; }
+#tabs::-webkit-scrollbar { display: none; }
+.tab { position: relative; display: flex; align-items: center; gap: 6px; height: 31px; padding: 0 4px 0 10px;
+  flex: 0 1 210px; min-width: 70px; border-radius: 8px 8px 0 0; background: var(--bar); color: var(--muted);
+  font-size: 12.5px; cursor: default; }
+.tab:hover { background: var(--hover); color: var(--fg); }
+.tab.inview { background: var(--sel); color: var(--fg); }
+.tab.active { background: var(--deep); color: var(--bright); }   /* 今の画面の上部のバーとつながる色 */
+.tab.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.tab .ic { font-size: 12px; opacity: .85; }
+.tab .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .cnt { font-size: 10.5px; color: var(--muted); background: var(--deep); border-radius: 8px; padding: 0 6px; }
+.tab .x { background: transparent; color: var(--muted); padding: 0; width: 20px; height: 20px; justify-content: center;
+  border-radius: 5px; font-size: 13px; }
+.tab .x:hover { background: var(--dots-hover); color: var(--bright); }
+/* 並べている組のタブは、上に色の線を引き、組ごとに色を変える */
+.tab[data-g]::before { content: ""; position: absolute; left: 6px; right: 6px; top: 0; height: 3px; border-radius: 2px;
+  background: var(--gc, var(--accent)); }
+.tab.drop-l::after, .tab.drop-r::after { content: ""; position: absolute; top: 4px; bottom: 4px; width: 3px;
+  border-radius: 2px; background: var(--accent); }
+.tab.drop-l::after { left: -3px; } .tab.drop-r::after { right: -3px; }
+#plus { background: transparent; color: var(--muted); height: 27px; margin-bottom: 2px; padding: 0 9px; font-size: 15px; }
+#plus:hover { background: var(--hover); color: var(--bright); }
+#tools { margin-left: auto; display: flex; gap: 4px; align-items: center; padding-bottom: 4px; }
+#tools button { font-size: 12px; padding: 2px 9px; background: var(--bar); color: var(--fg); }
+#tools button:hover { background: var(--accent); color: #fff; }
+#tools .note { font-size: 11.5px; color: var(--muted); }
+
+/* ---- タブの中身 ---- */
+#stage { flex: 1; position: relative; min-height: 0; }
+#layer { position: absolute; inset: 0; display: flex; }
+#layer > * { flex: 1 1 0; }
+.split { display: flex; min-width: 0; min-height: 0; }
+.split.row { flex-direction: row; } .split.col { flex-direction: column; }
+.split > :not(.gut) { min-width: 0; min-height: 0; }
+.gut { flex: 0 0 6px; background: var(--edge); cursor: col-resize; position: relative; z-index: 2; }
+.split.col > .gut { cursor: row-resize; }
+.gut:hover, .gut.on { background: var(--accent); }
+.pane { display: flex; flex-direction: column; position: relative; background: var(--bg); }
+/* 並べたときだけ出す、それぞれの画面の題（Vivaldi のタイルの上の帯） */
+.pbar { flex: 0 0 24px; display: flex; align-items: center; gap: 6px; padding: 0 3px 0 10px; background: var(--bar);
+  color: var(--muted); font-size: 12px; border-top: 2px solid transparent; user-select: none; }
+.pbar .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbar button { background: transparent; color: var(--muted); padding: 0; width: 20px; height: 18px; justify-content: center; font-size: 12px; }
+.pbar button:hover { background: var(--dots-hover); color: var(--bright); }
+.pane.focus .pbar { border-top-color: var(--accent); color: var(--bright); }
+.slot { flex: 1; min-height: 0; }
+
+#frames { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#frames iframe { position: absolute; border: 0; background: var(--bg); pointer-events: auto; }
+#frames iframe.off { visibility: hidden; pointer-events: none; }
+/* 境目を動かす・タブを運ぶ間は、iframe にマウスを取られないようにする */
+body.dragging #frames iframe, body.resizing #frames iframe { pointer-events: none; }
+body.resizing.rcol, body.resizing.rcol * { cursor: col-resize !important; }
+body.resizing.rrow, body.resizing.rrow * { cursor: row-resize !important; }
+#hint { position: absolute; z-index: 4; pointer-events: none; border: 2px solid var(--accent); border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent); transition: all .08s; }
+#hint .lab { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--accent);
+  color: #fff; font-size: 12px; padding: 2px 10px; border-radius: 10px; white-space: nowrap; }
+#ctx { z-index: 50; }

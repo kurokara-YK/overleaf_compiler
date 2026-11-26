@@ -1,8 +1,9 @@
 """アプリとして開く（アプリの一覧・右クリックの項目から）。サーバを裏で1つだけ動かし、ブラウザをアプリのウィンドウで開く。
 
 サーバは起動したら ~/.local/share/overleaf-compiler/server.json に番号（pid）とポートを書く（server.py の serve）。
-既に動いていればそれを使い、無ければ裏で起動する（端末は要らない）。ウィンドウは、既定のブラウザが Chromium 系
-（Vivaldi・Chrome・Chromium・Brave・Edge）ならタブもアドレス欄も無いアプリのウィンドウ（--app）で、それ以外は普通のタブで開く。
+既に動いていればそれを使い、無ければ裏で起動する（端末は要らない）。ウィンドウは、Chromium 系のブラウザ
+（Vivaldi・Chrome・Chromium・Brave・Edge。既定のブラウザを優先し、Snap 版は使わない）があればタブもアドレス欄も無い
+アプリのウィンドウ（--app）で、無ければ普通のタブで開く。
 
   overleaf-compiler app                 一覧を開く（サーバが無ければ起動する）
   overleaf-compiler app --tab           アプリのウィンドウではなく、ブラウザのタブで開く
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -22,16 +24,21 @@ import time
 import urllib.request
 from pathlib import Path
 
-from .install import REPO, STATE, config
+from .install import APP, REPO, STATE, config, desktop_entry
 
 SERVER = STATE / "server.json"
 # アプリのウィンドウ専用のブラウザのプロフィール。普段のブラウザとは別のプロセスになるので、止めるときに閉じられる
 PROFILE = STATE / "browser"
-WM_CLASS = "overleaf-compiler"   # ドックがこのウィンドウを overleaf-compiler のものとして扱う（.desktop の StartupWMClass）
+WM_CLASS = "overleaf-compiler"   # X11 のときのウィンドウの class
+# アプリのウィンドウはこの名前で開く（*.localhost はブラウザが自分の PC として扱う）。Wayland では --app のウィンドウの
+# app_id が --class ではなく「ブラウザ-ホスト名__-プロフィール」になるので、ほかのアプリと分けるため名前を変える
+HOST = f"{APP}.localhost"
 LOG = STATE / "server.log"
 CHROMIUM = {"vivaldi": ["vivaldi-stable", "vivaldi"], "google-chrome": ["google-chrome", "google-chrome-stable"],
             "chromium": ["chromium", "chromium-browser"], "brave": ["brave-browser", "brave"],
             "microsoft-edge": ["microsoft-edge", "microsoft-edge-stable"]}
+APP_ID = {"vivaldi": "vivaldi", "google-chrome": "chrome", "chromium": "chromium", "brave": "brave",
+          "microsoft-edge": "msedge"}   # app_id の頭に付くブラウザの名前
 
 
 # ---- 動いているサーバ ----
@@ -102,18 +109,18 @@ def stop_server() -> bool:
 
 # ---- ウィンドウ ----
 def _default_browser() -> list[str] | None:
-    """既定のブラウザが Chromium 系なら、その実行ファイル。"""
+    """アプリのウィンドウを開く Chromium 系のブラウザの実行ファイル。既定のブラウザを先に試し、
+    それが Chromium 系でないか Snap 版なら、入っているほかの Chromium 系を使う。"""
     try:
         d = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         d = ""
-    for key, names in CHROMIUM.items():
-        if key in d:
-            for n in names:
-                p = shutil.which(n)
-                # Snap のブラウザは、専用のプロフィール（--user-data-dir）を自分の箱の外に作れず起動しない。タブで開く
-                if p and not os.path.realpath(p).startswith("/snap/"):
-                    return [p]
+    for key in sorted(CHROMIUM, key=lambda k: k not in d):   # 既定のブラウザが先
+        for n in CHROMIUM[key]:
+            p = shutil.which(n)
+            # Snap のブラウザは、専用のプロフィール（--user-data-dir）を自分の箱の外に作れず起動しない
+            if p and not os.path.realpath(p).startswith("/snap/"):
+                return [p]
     return None
 
 
@@ -153,6 +160,8 @@ def open_window(url: str, tab: bool = False) -> bool:
         open_tab(url)
         return False
     PROFILE.mkdir(parents=True, exist_ok=True)
+    _sync_desktop(b[0])
+    url = url.replace("://127.0.0.1:", f"://{HOST}:", 1)
     if "app=1" not in url:   # 画面が、自分がアプリのウィンドウだと分かるように（「Web で開く」ボタンを出す）
         url += ("&" if "?" in url else "?") + "app=1"
     cmd = [*b, f"--user-data-dir={PROFILE}", f"--class={WM_CLASS}", "--no-first-run", "--no-default-browser-check",
@@ -168,6 +177,20 @@ def open_window(url: str, tab: bool = False) -> bool:
         return True
     open_tab(url)                        # アプリのウィンドウで開けなかった。ふつうのタブで開く
     return False
+
+
+def _sync_desktop(exe: str) -> None:
+    """.desktop の StartupWMClass を、このブラウザで開くウィンドウの app_id に合わせる（ドックが本体のアイコンにまとめ、
+    起動中の印を付ける）。ブラウザが変わったときに書き直す。"""
+    key = next((k for k, names in CHROMIUM.items() if os.path.basename(exe) in names), "chromium")
+    f = desktop_entry()
+    try:
+        s = f.read_text(encoding="utf-8")
+    except OSError:
+        return
+    new = re.sub(r"(?m)^StartupWMClass=.*$", f"StartupWMClass={APP_ID[key]}-{HOST}__-Default", s, count=1)
+    if new != s:
+        f.write_text(new, encoding="utf-8")
 
 
 _detached = False   # 「アプリを閉じて Web で開く」を押した（ウィンドウを閉じても、サーバは Web のために動き続ける）
