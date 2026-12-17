@@ -81,9 +81,8 @@ def start_server(port: int = 8765) -> dict:
     STATE.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "PYTHONPATH": str(REPO) + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else "")}
     with LOG.open("a") as log:
-        # Windows では窓の無い python.exe で動かす（pythonw だと latexmk のたびに黒い窓が出る）
-        subprocess.Popen([compat.console_python(), "-m", "overleaf_compiler", "serve", "--no-browser", "--auto-stop",
-                          "--port", str(port)],
+        # Windows では窓の無い python.exe（exe なら overleaf-compiler.exe）で動かす（pythonw だと latexmk のたびに黒い窓が出る）
+        subprocess.Popen(compat.self_command("serve", "--no-browser", "--auto-stop", "--port", str(port)),
                          cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          **compat.detached())
     for _ in range(100):
@@ -324,7 +323,22 @@ def _notify(msg: str) -> None:
         compat.notify_error(msg)
 
 
+def _needs_setup() -> bool:
+    """TeX Live が無い（インストーラで入れた直後など）。"""
+    from .install import latexmk
+    return not latexmk()
+
+
 def cmd_app(a) -> None:
+    if _needs_setup() and not a.background:
+        # 初めて開いた：セットアップの画面（TeX Live などを入れる）を出す。終わるとそのまま一覧を開く
+        try:
+            import PySide6  # noqa: F401
+            compat.spawn(compat.gui_command("gui.installer"))
+            return
+        except ImportError:
+            _notify("TeX Live が入っていない。端末で  python3 -m overleaf_compiler.install  を実行して入れること")
+            sys.exit(1)
     try:
         s = start_server()
     except RuntimeError as e:

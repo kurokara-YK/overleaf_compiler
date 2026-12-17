@@ -101,6 +101,26 @@ Overleaf とのやり取りは，**人が手で行う「ダウンロード」と
 
 ## 使いはじめる
 
+### インストーラで入れる（おすすめ）
+
+[Releases](https://github.com/kurokara-YK/overleaf_compiler/releases) から，使っている OS のものを落として入れます．ふつうのアプリと同じように入れて，消せます．
+
+| | Windows 10/11 | Ubuntu 24.04 以降 |
+| --- | --- | --- |
+| 落とすもの | `overleaf-compiler-setup-<版>.exe` | `overleaf-compiler_<版>_all.deb` |
+| 入れ方 | ダブルクリック（管理者の権限は要りません） | `sudo apt install ./overleaf-compiler_<版>_all.deb`（App Center でダブルクリックでもよい） |
+| 開き方 | スタートメニューの **overleaf-compiler** | アプリの一覧の **overleaf-compiler** |
+| 消し方 | 「設定 → アプリ → インストールされているアプリ」から | `sudo apt remove overleaf-compiler` |
+| 同梱するもの | 本体・Python・PySide6（Python を入れなくてよい） | 本体（Python と PySide6 は Ubuntu のものを apt が入れる） |
+| 原稿の置き場所 | `ドキュメント\overleaf-compiler` | `~/ドキュメント/overleaf-compiler` |
+
+**初めて開くと，セットアップの画面が出ます．** ここで TeX Live（約 5 GB・30 分ほど．ホームフォルダの `texlive` に入れる）と，Word に書き出す pandoc・GitHub に上げる gh を入れます（どれも既定で印が付いています．入っているものは飛ばします）．
+インストーラに TeX Live を含めないのは，大きすぎるうえ，ほかの LaTeX のソフトと共用できるようにするためです．Claude Code・Codex・ブラウザも含めません（入っていれば使います）．
+
+原稿の置き場所は，「設定・状態」の画面の **原稿の置き場所 → 変更…** で変えられます．消しても，原稿・変更履歴・TeX Live は残ります．
+
+開発する人や，リポジトリから直接動かしたい人は，下の「画面でセットアップする」「Windows で使う」を使ってください（原稿はリポジトリの `data/` に置きます）．
+
 ### 画面でセットアップする
 
 フォルダの **`はじめにこれを実行.sh`** を右クリック →「プログラムとして実行」（または端末で `bash はじめにこれを実行.sh`）．
@@ -499,6 +519,9 @@ I-OTF明朝Pro L（イワタ）のような市販のフォントは TeX Live に
 | `overleaf_compiler.sh` | 起動スクリプト．`~/.local/bin/overleaf-compiler` はここへのリンクです |
 | `はじめにこれを実行.bat` / `アンインストール.bat` / `overleaf_compiler.bat` | Windows の入口（セットアップ／削除／起動）．中で呼ぶものは Ubuntu と同じ |
 | `overleaf_compiler/compat.py` | Ubuntu と Windows の違い（置き場所・プロセスの止め方・ファイルの排他・ごみ箱・端末・PATH・ショートカット）をここに集めている |
+| `packaging/windows/` | Windows のインストーラを作る（`build.ps1`：PyInstaller で exe にし，Inno Setup で `setup.exe` にまとめる） |
+| `packaging/linux/build-deb.sh` | Ubuntu の `.deb` を作る |
+| `.github/workflows/release.yml` | タグ（`v0.2.0` など）を push すると，両方を作って Releases に置く |
 | `pyproject.toml` | pip / pipx で入れる場合の定義（入れなくても動きます） |
 | `overleaf_compiler/cli.py` | コマンド（serve / check / comments / import / export / build / clean） |
 | `overleaf_compiler/server.py` | ローカルのサーバ（HTTP の受け口と起動）．127.0.0.1 でしか待ち受けません |

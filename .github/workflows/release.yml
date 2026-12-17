@@ -1,0 +1,71 @@
+# タグ（v0.2.0 など）を push すると、Windows の setup.exe と Ubuntu の .deb を作って GitHub の Releases に置く。
+#   git tag v0.2.0 && git push origin v0.2.0
+# 手で動かす（Actions の画面の Run workflow）と、作るだけで Releases には置かない（できたものは Artifacts から落とせる）。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: setup.exe を作る
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $env:OC_VERSION = "${{ github.ref_name }}".TrimStart("v") }
+          ./packaging/windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/overleaf-compiler-setup-*.exe
+
+  ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: .deb を作る
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then export OC_VERSION="${GITHUB_REF_NAME#v}"; fi
+          bash packaging/linux/build-deb.sh
+      - name: 入れて動くか確かめる
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ./dist/overleaf-compiler_*_all.deb
+          overleaf-compiler --help | head -1
+          python3 -c "import sys; sys.path.insert(0, '/usr/lib/overleaf-compiler'); from overleaf_compiler import compat; assert compat.INSTALLED"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu
+          path: dist/overleaf-compiler_*_all.deb
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows, ubuntu]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Releases に置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes "
+          ## 入れ方
+          - **Windows**: overleaf-compiler-setup-*.exe をダブルクリック。消すときは「設定 → アプリ → インストールされているアプリ」から。
+          - **Ubuntu**: \`sudo apt install ./overleaf-compiler_*_all.deb\`（App Center でダブルクリックでもよい）。消すときは \`sudo apt remove overleaf-compiler\`。
+
+          初めて開くと、TeX Live（約 5 GB・30 分ほど）などを入れる画面が出ます。原稿は「ドキュメント/overleaf-compiler」に置きます（設定で変えられます）。"

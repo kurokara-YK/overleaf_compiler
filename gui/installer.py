@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QWizard, QWizardPage,
 )
 
-from gui.common import REPO, body, card, run, status_row, title
+from gui.common import body, card, run, status_row, title
 from overleaf_compiler import compat, install
 
 
@@ -33,7 +33,7 @@ class WelcomePage(QWizardPage):
             "4.  アプリの一覧に登録します（アイコンは1つ。右クリックでサーバーを止める・設定）")))
         lay.addSpacing(12)
         lay.addWidget(body("パスワードの入力は必要ありません。すべてホームフォルダの中に入れます。\n"
-                           "原稿は data フォルダに置きます。あとから削除しても原稿は消えません。", "Subtitle"))
+                           f"原稿は {install.data_dir()} に置きます。あとから削除しても原稿は消えません。", "Subtitle"))
         lay.addStretch()
 
 
@@ -98,6 +98,8 @@ class OptionsPage(QWizardPage):
             if compat.WINDOWS and key == "pin":   # Windows のタスクバーへのピン留めは、アプリからはできない
                 cb.setChecked(False)
                 continue
+            if compat.INSTALLED and key in ("command", "launcher"):   # インストーラ（setup.exe・.deb）が済ませている
+                continue
             if compat.WINDOWS and key == "launcher":
                 cb.setText("スタートメニューに追加する")
                 note = "スタートメニューから開けます。「overleaf-compiler 設定」でサーバーを止める・設定を開く"
@@ -114,7 +116,7 @@ class OptionsPage(QWizardPage):
         lay.addWidget(self.app_win)
         lay.addWidget(self.tab_win)
         lay.addStretch()
-        lay.addWidget(body(f"置き場所: {REPO}（原稿は {REPO / 'data'}）", "Subtitle"))
+        lay.addWidget(body(f"原稿の置き場所: {install.data_dir()}（設定の画面で変えられます）", "Subtitle"))
 
     def initializePage(self) -> None:
         s = install.status()

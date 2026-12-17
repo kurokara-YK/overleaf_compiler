@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QHBoxLayout, QLabel, QPushButton, QRadioButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from gui.common import REPO, body, card, restyle, run, status_row, title
+from gui.common import body, card, restyle, run, status_row, title
 from overleaf_compiler import compat, install, launcher
 
 
@@ -75,13 +76,15 @@ class Settings(QWidget):
 
         # ---- 原稿の置き場所 ----
         lay.addWidget(body("原稿の置き場所", "Section"))
-        p = QLabel(str(REPO / "data"))
-        p.setObjectName("Path")
-        p.setWordWrap(True)
+        self.data_path = QLabel(str(install.data_dir()))
+        self.data_path.setObjectName("Path")
+        self.data_path.setWordWrap(True)
         prow = QHBoxLayout()
-        prow.addWidget(self._btn("フォルダを開く", lambda: compat.open_path(REPO / "data")))
+        prow.addWidget(self._btn("フォルダを開く", self._open_data))
+        prow.addWidget(self._btn("変更…", self._change_data))
         prow.addStretch()
-        lay.addWidget(card(p, prow))
+        self.data_note = body("", "Subtitle")
+        lay.addWidget(card(self.data_path, prow, self.data_note))
         lay.addStretch()
 
         # ---- 下の並び ----
@@ -106,6 +109,22 @@ class Settings(QWidget):
     def _launch(self, *args: str) -> None:
         compat.spawn(compat.app_command(*args))
         QTimer.singleShot(1500, self._refresh_server)
+
+    def _open_data(self) -> None:
+        install.data_dir().mkdir(parents=True, exist_ok=True)
+        compat.open_path(install.data_dir())
+
+    def _change_data(self) -> None:
+        """原稿の置き場所を選び直す。動いているサーバは前の置き場所を見ているので止める（次に開くと新しい場所で起動する）。"""
+        from PySide6.QtWidgets import QFileDialog
+        d = QFileDialog.getExistingDirectory(self, "原稿の置き場所を選ぶ", str(install.data_dir()))
+        if not d:
+            return
+        install.set_config(data=str(Path(d)))
+        self.data_path.setText(str(install.data_dir()))
+        stopped = launcher.stop_server()
+        self.data_note.setText("変更しました。" + ("動いていたサーバーを止めたので、「開く」で新しい場所の一覧が出ます。" if stopped else ""))
+        self._refresh_server()
 
     def _stop(self) -> None:
         launcher.stop_server()

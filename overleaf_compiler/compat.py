@@ -20,8 +20,14 @@ from pathlib import Path
 
 APP = "overleaf-compiler"
 WINDOWS = sys.platform == "win32"
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent   # exe のときは同梱物の場所（_internal）
 HOME = Path.home()
+# PyInstaller で作った exe（Windows の setup.exe で入れたもの）
+FROZEN = bool(getattr(sys, "frozen", False))
+# インストーラで入れたもの（setup.exe・.deb）。リポジトリから動かしているときは False。
+# .deb は /usr/lib/overleaf-compiler/.installed を置く。入れたものは原稿を書類のフォルダに置き、
+# コマンドとアプリの一覧への登録はインストーラが受け持つ（セットアップの画面では作らない）
+INSTALLED = FROZEN or (REPO / ".installed").exists()
 
 if WINDOWS:
     _LOCAL = Path(os.environ.get("LOCALAPPDATA") or HOME / "AppData" / "Local")
@@ -44,7 +50,8 @@ if WINDOWS:
 
 def ensure_utf8() -> None:
     """Windows で UTF-8 モードでなければ、UTF-8 モードで自分を起動し直す（入口の __main__ から呼ぶ）。"""
-    if WINDOWS and not sys.flags.utf8_mode:
+    # exe は作るときに UTF-8 モードを入れてある（packaging/windows/overleaf-compiler.spec）
+    if WINDOWS and not FROZEN and not sys.flags.utf8_mode:
         sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.orig_argv[1:]]))
 
 
@@ -79,15 +86,40 @@ def gui_python() -> str:
     return sys.executable
 
 
+def frozen_exe(gui: bool = False) -> Path:
+    """exe のときの実行ファイル。overleaf-compiler.exe は端末用（CLI・裏のサーバ）、
+    overleaf-compiler-gui.exe は窓だけ（スタートメニュー・設定・セットアップの画面）。中身は同じ。"""
+    return Path(sys.executable).with_name(f"{APP}-gui.exe" if gui else f"{APP}.exe")
+
+
+# exe の画面の入口の名前（packaging/entry.py が gui のモジュールへ振り分ける）
+GUI_ARGS = {"gui.main": "settings", "gui.installer": "setup", "gui.uninstaller": "uninstall"}
+
+
+def self_command(*args: str) -> list[str]:
+    """このプログラム自身を、同じ Python（exe）で起動するコマンド（裏のサーバ）。"""
+    if FROZEN:
+        return [str(frozen_exe()), *args]
+    return [console_python(), "-m", "overleaf_compiler", *args]
+
+
 def app_command(*args: str) -> list[str]:
     """overleaf-compiler 本体を起動するコマンド（cwd=REPO で動かす）。"""
+    if FROZEN:
+        return [str(frozen_exe()), *args]
     if WINDOWS:
         return [console_python(), "-X", "utf8", "-m", "overleaf_compiler", *args]
     return [str(REPO / "overleaf_compiler.sh"), *args]
 
 
 def gui_command(module: str) -> list[str]:
-    """設定・セットアップ・削除の画面（gui.main など）を起動するコマンド（cwd=REPO で動かす）。"""
+    """設定・セットアップ・削除の画面（gui.main など）を起動するコマンド（cwd=REPO で動かす）。
+    exe の削除は、setup.exe が入れたアンインストーラ（「アプリと機能」と同じもの）を使う。"""
+    if FROZEN:
+        unins = Path(sys.executable).with_name("unins000.exe")
+        if module == "gui.uninstaller" and unins.exists():
+            return [str(unins)]
+        return [str(frozen_exe(gui=True)), GUI_ARGS[module]]
     if WINDOWS:
         return [gui_python(), "-X", "utf8", "-m", module]
     script = {"gui.installer": "setup.sh", "gui.uninstaller": "アンインストール.sh"}.get(module)
@@ -234,6 +266,32 @@ def trash(p: Path) -> bool:
     # FO_DELETE=3、FOF_ALLOWUNDO(0x40)|FOF_NOCONFIRMATION(0x10)|FOF_SILENT(0x4)|FOF_NOERRORUI(0x400)
     op = SHFILEOPSTRUCTW(None, 3, str(p.resolve()) + "\0", None, 0x40 | 0x10 | 0x4 | 0x400, False, None, None)
     return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not p.exists()
+
+
+def documents_dir() -> Path:
+    """書類（ドキュメント）のフォルダ。Windows は既知のフォルダ（OneDrive に移していればそちら）、Ubuntu は xdg-user-dir。"""
+    if WINDOWS:
+        try:
+            import ctypes
+            from ctypes import wintypes
+            buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:   # CSIDL_PERSONAL
+                return Path(buf.value)
+        except OSError:
+            pass
+        return HOME / "Documents"
+    try:
+        d = subprocess.run(["xdg-user-dir", "DOCUMENTS"], capture_output=True, text=True, timeout=3).stdout.strip()
+        if d and Path(d) != HOME and Path(d).is_dir():
+            return Path(d)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return HOME / "Documents" if (HOME / "Documents").is_dir() else HOME
+
+
+def default_data() -> Path:
+    """原稿の置き場の既定。リポジトリから動かすときは今までどおり data/、インストーラで入れたものは書類/overleaf-compiler。"""
+    return documents_dir() / APP if INSTALLED else REPO / "data"
 
 
 def downloads_dir() -> Path:

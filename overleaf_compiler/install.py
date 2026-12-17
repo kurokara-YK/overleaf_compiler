@@ -114,12 +114,19 @@ def status() -> dict:
         "gh": find_gh(),
         "claude": find_claude(),
         "codex": find_codex(),
-        "command": _command_ok(),
-        "launcher": desktop_entry().exists(),
+        "installed": compat.INSTALLED,   # インストーラで入れたもの（コマンドと一覧への登録はインストーラが済ませている）
+        "command": compat.INSTALLED or _command_ok(),
+        "launcher": compat.INSTALLED or desktop_entry().exists(),
         "pinned": pinned(),
         "autostart": AUTOSTART.exists(),
-        "data": str(REPO / "data"),
+        "data": str(data_dir()),
     }
+
+
+def data_dir() -> Path:
+    """原稿の置き場。設定の画面で変えたものがあればそれ、無ければ compat.default_data()。"""
+    d = config().get("data")
+    return Path(d).expanduser() if d else compat.default_data()
 
 
 def config() -> dict:
@@ -404,7 +411,9 @@ def set_pinned(on: bool, progress: Progress | None = None) -> None:
 def set_autostart(on: bool, progress: Progress | None = None) -> None:
     """ログインしたら裏でサーバを起こしておく（ウィンドウは開かない）。"""
     if on and WINDOWS:
-        compat.make_shortcut(AUTOSTART, compat.gui_python(), "-X utf8 -m overleaf_compiler app --background", REPO,
+        target, args = (str(compat.frozen_exe(gui=True)), "app --background") if compat.FROZEN else \
+            (compat.gui_python(), "-X utf8 -m overleaf_compiler app --background")
+        compat.make_shortcut(AUTOSTART, target, args, REPO,
                              desc="overleaf-compiler のサーバを起こしておく")
         _log(progress, "ログインしたらサーバを起こしておくようにした")
     elif on:
@@ -420,6 +429,9 @@ def set_autostart(on: bool, progress: Progress | None = None) -> None:
 def install_all(opts: dict | None = None, progress: Progress | None = None) -> None:
     """opts: texlive / pandoc / command / launcher / pin / autostart（既定はすべて True、autostart だけ False）。"""
     o = {"texlive": True, "pandoc": True, "gh": True, "command": True, "launcher": True, "pin": True, "autostart": False, **(opts or {})}
+    if compat.INSTALLED:   # コマンドとアプリの一覧への登録は、インストーラ（setup.exe・.deb）が済ませている
+        o["command"] = False
+        o["launcher"] = False
     if sys.version_info < (3, 10):
         raise RuntimeError("Python 3.10 以上が必要")
     if o["texlive"]:
@@ -435,9 +447,12 @@ def install_all(opts: dict | None = None, progress: Progress | None = None) -> N
         add_path(progress)
     if o["launcher"]:
         install_launcher(progress)
+    if o["launcher"] or (compat.INSTALLED and not WINDOWS):   # .deb の一覧の項目もドックにピン留めできる
         set_pinned(o["pin"], progress)
     set_autostart(o["autostart"], progress)
     STATE.mkdir(parents=True, exist_ok=True)
+    data_dir().mkdir(parents=True, exist_ok=True)
+    _log(progress, f"原稿の置き場: {data_dir()}")
     where = "スタートメニュー" if WINDOWS else "アプリの一覧"
     _log(progress, f"完了。{where}の overleaf-compiler か、端末の  overleaf-compiler  で開く。")
 
@@ -499,7 +514,7 @@ def uninstall(opts: dict | None = None, progress: Progress | None = None) -> Non
         compat.remove_user_path(lambda x: x.lower().rstrip("\\") == str(BIN).lower())
     if shutil.which("update-desktop-database"):
         subprocess.run(["update-desktop-database", str(APPS)], capture_output=True, timeout=15)
-    _log(progress, f"削除した。原稿（{REPO / 'data'}）とこのフォルダはそのまま残っている。")
+    _log(progress, f"削除した。原稿（{data_dir()}）はそのまま残っている。")
 
 
 def main(argv: list[str] | None = None) -> None:

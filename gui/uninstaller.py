@@ -42,9 +42,10 @@ class Uninstaller(QDialog):
             "  ・ 端末の  overleaf-compiler  コマンド\n"
             "  ・ 裏で動いているサーバー（止めます）と、その記録・設定\n\n"
             "残るもの\n\n"
-            f"  ・ 原稿（{REPO / 'data'}）\n"
+            f"  ・ 原稿（{install.data_dir()}）\n"
             "  ・ 変更履歴（下で選んだときだけ消す）\n"
-            f"  ・ このフォルダ（{REPO}）")))
+            + ("  ・ 本体（.deb で入れたもの。  sudo apt remove overleaf-compiler  で消す）" if compat.INSTALLED
+               else f"  ・ このフォルダ（{REPO}）"))))
         lay.addSpacing(8)
         s = install.status()
         self.texlive = QCheckBox("TeX Live も消す（~/texlive。ほかの LaTeX のソフトも使えなくなる）")

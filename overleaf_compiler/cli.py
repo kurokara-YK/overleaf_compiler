@@ -23,11 +23,13 @@ import argparse
 import sys
 from pathlib import Path
 
+from .install import data_dir
 from .project import ProjectError, detect_engine, ensure_texlive, find_main, has_latexmkrc
 
 
-# ワークスペースの置き場。パッケージの隣の data/（overleaf_compiler/data）
-DATA = Path(__file__).resolve().parent.parent / "data"
+# ワークスペースの置き場。リポジトリから動かすときはパッケージの隣の data/（overleaf_compiler/data）、
+# インストーラで入れたものは 書類/overleaf-compiler。設定の画面で変えられる（install.data_dir）
+DATA = data_dir()
 
 
 def _data(a) -> Path:
@@ -41,8 +43,9 @@ def _main_of(a) -> Path:
     （画面がコピーする依頼文は、この書き方で原稿を指す）。
     """
     p = a.path
-    if not Path(p).expanduser().exists() and Path(p).parts[:1] == ("data",) and (DATA.parent / p).exists():
-        p = str(DATA.parent / p)
+    rest = Path(*Path(p).parts[1:]) if len(Path(p).parts) > 1 else Path()
+    if not Path(p).expanduser().exists() and Path(p).parts[:1] == ("data",) and (DATA / rest).exists():
+        p = str(DATA / rest)   # 「data/」は原稿の置き場を指す（置き場を書類のフォルダなどへ変えていても）
     return find_main(p)
 
 
@@ -234,7 +237,7 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("import", help="Overleaf の zip を展開する")
     s.add_argument("zip")
     s.add_argument("dest", nargs="?", help="展開先（省略時は data/<zip と同じ名前>）")
-    s.add_argument("--data", help="ワークスペースの置き場（既定: overleaf_compiler/data）")
+    s.add_argument("--data", help="ワークスペースの置き場（既定: 設定の画面の「原稿の置き場所」）")
     s.set_defaults(fn=cmd_import)
     s = sub.add_parser("check", help="組んで、直すべき箇所を file:line で出す")
     s.add_argument("path", nargs="?", default=".")
@@ -242,7 +245,7 @@ def main(argv: list[str] | None = None) -> None:
     s.set_defaults(fn=cmd_check)
     s = sub.add_parser("serve", help="ブラウザで PDF を開いて、クリックで直す")
     s.add_argument("path", nargs="?", help="原稿・原稿のフォルダ・ワークスペース（省略時はワークスペースの一覧）")
-    s.add_argument("--data", help="ワークスペースの置き場（既定: overleaf_compiler/data）")
+    s.add_argument("--data", help="ワークスペースの置き場（既定: 設定の画面の「原稿の置き場所」）")
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--no-browser", action="store_true", help="ブラウザを自動で開かない")
     s.add_argument("--web", action="store_true", help="アプリのウィンドウではなく、ブラウザのタブで開く")
@@ -257,7 +260,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--reply", metavar="ID", help="返信する（-m で文を渡す）")
     s.add_argument("-m", "--message", help="返信の文（何をどう直したか）")
     s.add_argument("--author", default="Claude Code", help="返信・解決をした人の名前（既定: Claude Code）")
-    s.add_argument("--data", help="ワークスペースの置き場（既定: overleaf_compiler/data）")
+    s.add_argument("--data", help="ワークスペースの置き場（既定: 設定の画面の「原稿の置き場所」）")
     s.set_defaults(fn=cmd_comments)
     s = sub.add_parser("build", help="1回だけ組む")
     s.add_argument("path", nargs="?", default=".")
