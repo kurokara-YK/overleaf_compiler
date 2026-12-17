@@ -20,6 +20,8 @@ import time
 import uuid
 from pathlib import Path
 
+from .compat import STATE, exe
+
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 MODES = ("default", "acceptEdits", "plan", "auto", "bypassPermissions")
 WAIT = 25   # 長いポーリングで待つ秒数
@@ -38,7 +40,7 @@ def find_claude() -> str | None:
     """PATH の claude。無ければ VS Code の拡張に入っているもの（版の新しい方）。"""
     if p := shutil.which("claude"):
         return p
-    exts = sorted(Path.home().glob(".vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude"),
+    exts = sorted(Path.home().glob(f".vscode/extensions/anthropic.claude-code-*/resources/native-binary/{exe('claude')}"),
                   key=lambda p: p.stat().st_mtime, reverse=True)
     return str(exts[0]) if exts else None
 
@@ -479,7 +481,7 @@ class Chat:
     # ---- stream-json → 画面向けの出来事 ----
     def _rel(self, path: str) -> str:
         try:
-            return os.path.relpath(path, self.cwd) if os.path.isabs(path) else path
+            return Path(os.path.relpath(path, self.cwd)).as_posix() if os.path.isabs(path) else path
         except ValueError:
             return path
 
@@ -590,7 +592,7 @@ class Chat:
         return evs, title
 
 
-LAST_SESSIONS = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "overleaf-compiler" / "claude-sessions.json"
+LAST_SESSIONS = STATE / "claude-sessions.json"
 
 
 SKILLS_CACHE = LAST_SESSIONS.parent / "claude-skills.json"

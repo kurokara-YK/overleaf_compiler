@@ -24,6 +24,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import compat
+from .compat import WINDOWS, pid_alive
 from .install import APP, REPO, STATE, config, desktop_entry
 
 SERVER = STATE / "server.json"
@@ -46,7 +48,8 @@ def server_info() -> dict | None:
     """裏で動いているサーバ（{pid, port, data}）。応答が無ければ None。"""
     try:
         s = json.loads(SERVER.read_text())
-        os.kill(s["pid"], 0)
+        if not pid_alive(s["pid"]):
+            return None
         with urllib.request.urlopen(f"http://127.0.0.1:{s['port']}/api/info", timeout=2) as r:
             json.load(r)
         return s
@@ -78,9 +81,11 @@ def start_server(port: int = 8765) -> dict:
     STATE.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "PYTHONPATH": str(REPO) + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else "")}
     with LOG.open("a") as log:
-        subprocess.Popen([sys.executable, "-m", "overleaf_compiler", "serve", "--no-browser", "--auto-stop", "--port", str(port)],
+        # Windows では窓の無い python.exe で動かす（pythonw だと latexmk のたびに黒い窓が出る）
+        subprocess.Popen([compat.console_python(), "-m", "overleaf_compiler", "serve", "--no-browser", "--auto-stop",
+                          "--port", str(port)],
                          cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                         start_new_session=True)
+                         **compat.detached())
     for _ in range(100):
         time.sleep(0.15)
         if s := server_info():
@@ -94,15 +99,12 @@ def stop_server() -> bool:
     s = None
     try:
         s = json.loads(SERVER.read_text())
-        os.kill(s["pid"], signal.SIGTERM)
+        if not pid_alive(s["pid"]):
+            raise OSError
+        compat.terminate(s["pid"])
     except (OSError, ValueError, KeyError):
         return False
-    for _ in range(40):
-        time.sleep(0.1)
-        try:
-            os.kill(s["pid"], 0)
-        except OSError:
-            break
+    compat.wait_gone(s["pid"], 4)
     SERVER.unlink(missing_ok=True)
     return True
 
@@ -111,6 +113,8 @@ def stop_server() -> bool:
 def _default_browser() -> list[str] | None:
     """アプリのウィンドウを開く Chromium 系のブラウザの実行ファイル。既定のブラウザを先に試し、
     それが Chromium 系でないか Snap 版なら、入っているほかの Chromium 系を使う。"""
+    if WINDOWS:
+        return _default_browser_windows()
     try:
         d = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
@@ -124,6 +128,31 @@ def _default_browser() -> list[str] | None:
     return None
 
 
+# Windows の Chromium 系のブラウザ（既定のブラウザの ProgId の頭 → 実行ファイルの場所）
+WIN_BROWSERS = {"Vivaldi": r"Vivaldi\Application\vivaldi.exe", "Chrome": r"Google\Chrome\Application\chrome.exe",
+                "Brave": r"BraveSoftware\Brave-Browser\Application\brave.exe",
+                "MSEdge": r"Microsoft\Edge\Application\msedge.exe"}
+
+
+def _default_browser_windows() -> list[str] | None:
+    """Windows の既定のブラウザ（レジストリの ProgId）を先に、入っている Chromium 系を探す。Edge は Windows に必ずある。"""
+    import winreg
+    prog = ""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations"
+                            r"\http\UserChoice") as k:
+            prog = winreg.QueryValueEx(k, "ProgId")[0].lower()
+    except OSError:
+        pass
+    roots = [os.environ.get(v) for v in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)")]
+    for key in sorted(WIN_BROWSERS, key=lambda k: not prog.startswith(k.lower()) and not (k == "Chrome" and prog.startswith("chromehtml"))):
+        for root in filter(None, roots):
+            p = Path(root) / WIN_BROWSERS[key]
+            if p.is_file():
+                return [str(p)]
+    return None
+
+
 TAB_BROWSERS = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "firefox", "vivaldi-stable",
                 "brave-browser", "microsoft-edge"]
 
@@ -131,6 +160,12 @@ TAB_BROWSERS = ["google-chrome", "google-chrome-stable", "chromium", "chromium-b
 def open_tab(url: str) -> bool:
     """ふつうのブラウザのタブで開く。xdg-open → gio → 見つかったブラウザ の順に試し、1つでも動けば True。
     （Python の webbrowser に任せると、環境によっては何も開かないことがあるため、自分で順に試す）"""
+    if WINDOWS:
+        try:
+            os.startfile(url)   # 既定のブラウザで開く
+            return True
+        except OSError:
+            pass
     tries = []
     if os.environ.get("BROWSER"):
         tries.append([os.environ["BROWSER"].split(":")[0], url])
@@ -167,9 +202,11 @@ def open_window(url: str, tab: bool = False) -> bool:
     cmd = [*b, f"--user-data-dir={PROFILE}", f"--class={WM_CLASS}", "--no-first-run", "--no-default-browser-check",
            f"--app={url}"]
     try:
-        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **compat.group())
         code = p.wait(timeout=3)
     except subprocess.TimeoutExpired:
+        if WINDOWS:   # Windows のプロフィールには番号を書いたファイルが無いので、自分で残す
+            (PROFILE / PID_FILE).write_text(str(p.pid))
         return True                      # 専用のブラウザが動いている
     except OSError:
         code = 1
@@ -182,6 +219,8 @@ def open_window(url: str, tab: bool = False) -> bool:
 def _sync_desktop(exe: str) -> None:
     """.desktop の StartupWMClass を、このブラウザで開くウィンドウの app_id に合わせる（ドックが本体のアイコンにまとめ、
     起動中の印を付ける）。ブラウザが変わったときに書き直す。"""
+    if WINDOWS:   # スタートメニューのショートカットには合わせる項目が無い
+        return
     key = next((k for k, names in CHROMIUM.items() if os.path.basename(exe) in names), "chromium")
     f = desktop_entry()
     try:
@@ -221,8 +260,25 @@ def watch_window(on_close) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
+PID_FILE = "overleaf-compiler.pid"
+
+
 def _browser_pid() -> int | None:
-    """専用のプロフィールで動いているブラウザの番号（プロフィールの SingletonLock が「ホスト名-番号」を指す）。"""
+    """専用のプロフィールで動いているブラウザの番号（プロフィールの SingletonLock が「ホスト名-番号」を指す）。
+    Windows は、起動したときに残した番号と、ブラウザが開いている間ずっと占有する lockfile で確かめる。"""
+    if WINDOWS:
+        try:
+            pid = int((PROFILE / PID_FILE).read_text())
+            lock = PROFILE / "lockfile"
+            if not lock.exists() or not pid_alive(pid):
+                return None
+            try:
+                os.close(os.open(lock, os.O_RDWR))   # 開けた＝誰も占有していない（ブラウザは閉じている）
+                return None
+            except PermissionError:
+                return pid
+        except (OSError, ValueError):
+            return None
     try:
         pid = int(os.readlink(PROFILE / "SingletonLock").rsplit("-", 1)[1])
         os.kill(pid, 0)
@@ -239,6 +295,11 @@ def close_windows() -> bool:
     pid = _browser_pid()
     if not pid:
         return False
+    if WINDOWS:   # まず窓を閉じるよう頼み、閉じなければ止める
+        compat.kill_tree(pid, force=False)
+        if not compat.wait_gone(pid, 5):
+            compat.kill_tree(pid)
+        return True
     os.kill(pid, signal.SIGTERM)
     for _ in range(50):
         time.sleep(0.1)
@@ -250,34 +311,17 @@ def close_windows() -> bool:
     return True
 
 
-# 端末（cmd を中で動かす書き方）。Ubuntu 26.04 では標準の端末が Ptyxis になる見込み。上から順に、動いたものを使う
-TERMINALS = [("x-terminal-emulator", ["-e"]), ("ptyxis", ["--new-window", "--"]), ("gnome-terminal", ["--"]),
-             ("kgx", ["--"]), ("konsole", ["-e"]), ("xfce4-terminal", ["-x"]), ("xterm", ["-e"])]
-
-
 def open_terminal(cmd: list[str], cwd: Path | str | None = None) -> bool:
-    """新しい端末の窓で cmd を動かす（Open Claude in Terminal・Switch account）。すぐ失敗した端末は飛ばして次を試す。"""
-    for term, flag in TERMINALS:
-        if not shutil.which(term):
-            continue
-        try:
-            p = subprocess.Popen([term, *flag, *cmd], cwd=cwd, start_new_session=True,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if p.wait(timeout=2) != 0:
-                continue
-        except subprocess.TimeoutExpired:
-            pass
-        except OSError:
-            continue
-        return True
-    return False
+    """新しい端末の窓で cmd を動かす（Open Claude in Terminal・Switch account）。"""
+    return compat.open_terminal(cmd, cwd)
 
 
 def _notify(msg: str) -> None:
     """アプリの一覧から開いたときは端末が無いので、画面に出す。"""
-    print(msg, file=sys.stderr)
-    if not sys.stderr.isatty() and shutil.which("zenity"):
-        subprocess.Popen(["zenity", "--error", "--title=overleaf-compiler", "--width=380", f"--text={msg}"])
+    if sys.stderr:
+        print(msg, file=sys.stderr)
+    if not (sys.stderr and sys.stderr.isatty()):
+        compat.notify_error(msg)
 
 
 def cmd_app(a) -> None:

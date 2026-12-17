@@ -8,10 +8,10 @@ import tempfile
 from pathlib import Path
 
 from . import texfig
+from .compat import CACHE
 from .sync import SyncError
 
 import hashlib
-import os
 import re
 import zipfile
 
@@ -113,7 +113,7 @@ def preview(tex: Path, fmt: str) -> dict:
 #   （Windows にも入っているので、渡した相手の Word でも同じ字で出る）
 MINCHO, GOTHIC = "BIZ UDP明朝", "BIZ UDPゴシック"   # 日本語。英数字は Times New Roman・Arial
 WORD_VERSION = 7   # 作り方を変えたら上げる（前に組んだものを使わない）
-WORD_CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "overleaf-compiler" / "word"
+WORD_CACHE = CACHE / "word"
 
 
 def two_column(tex: Path) -> bool:

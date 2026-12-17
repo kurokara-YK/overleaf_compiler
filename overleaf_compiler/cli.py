@@ -115,14 +115,14 @@ def cmd_serve(a) -> None:
                 tex = top[0]
         if not p.is_relative_to(data):   # data の外なら、その親を置き場として扱う
             data = p.parent
-        start = str(p.relative_to(data)) if p != data else ""
+        start = p.relative_to(data).as_posix() if p != data else ""
     # アプリとして裏で動いているサーバがあれば、2つ目は起動せずにそれを開く
     from .launcher import server_info
     s = server_info()
     if s and Path(s["data"]) == data and not a.no_browser:
         from urllib.parse import quote
         from .launcher import open_tab, open_window
-        rel = str(tex.relative_to(data)) if tex and tex.is_relative_to(data) else ""
+        rel = tex.relative_to(data).as_posix() if tex and tex.is_relative_to(data) else ""
         url = f"http://127.0.0.1:{s['port']}/" + (f"?p={quote(rel)}" if rel else f"?dir={quote(start)}" if start else "")
         print(f"overleaf-compiler: 動いているサーバを開いた  {url}\n        （止めるには  overleaf-compiler stop）")
         if a.web:

@@ -21,7 +21,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import comments, pandoc, sync
+from . import compat, comments, pandoc, sync
 from .chats import ChatTabs
 from .builder import Watcher
 from .history import History
@@ -90,7 +90,7 @@ class Project:
 
     def _rel(self, p: Path) -> str:
         base = self._proj()
-        return str(p.relative_to(base)) if p.is_relative_to(base) else os.path.relpath(p, base)
+        return p.relative_to(base).as_posix() if p.is_relative_to(base) else Path(os.path.relpath(p, base)).as_posix()
 
     def _in_proj(self, rel: str) -> Path:
         """ファイル操作（作成・削除・名前変更）は原稿のフォルダの中だけ。"""
@@ -101,7 +101,7 @@ class Project:
 
     def info(self, start: str) -> dict:
         t = self.tex
-        rel = str(t.relative_to(self.data)) if t.is_relative_to(self.data) else t.name
+        rel = t.relative_to(self.data).as_posix() if t.is_relative_to(self.data) else t.name
         return {"session": self.session, "start": start, "main": t.name, "rel": rel,
                 "has_pandoc": pandoc.available(),
                 # VS Code で開くためだけに使う。画面には出さない
@@ -140,7 +140,7 @@ class Project:
 
     def _record(self, p: Path, kind: str) -> None:
         if p.is_file() and p.is_relative_to(self._proj()):
-            self.history.record(str(p.relative_to(self._proj())), p.read_bytes(), kind)
+            self.history.record(p.relative_to(self._proj()).as_posix(), p.read_bytes(), kind)
 
     def _outside_changed(self, paths: list[Path]) -> None:
         """組版の常駐が見つけた、外（VS Code・Claude Code）での変更を履歴に残す。"""
@@ -428,7 +428,7 @@ class Project:
         skip = shutil.ignore_patterns(STATE_FILE, "*.aux", "*.log", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.dvi",
                                       "*.bbl", "*.blg", "*.bcf", "*.run.xml", "*.out", "*.toc", "*.xdv", ".git")
         shutil.copytree(self._proj(), dest, ignore=skip)
-        return {"tex": str((dest / self.tex.name).relative_to(self.data))}
+        return {"tex": (dest / self.tex.name).relative_to(self.data).as_posix()}
 
     # ---- ダウンロード ----
     def export(self, fmt: str) -> tuple[str, bytes, str]:
@@ -520,14 +520,16 @@ class App:
         p.rename(dest)
         for rel in projects:   # 中の原稿の変更履歴も新しい場所へ引き継ぐ
             History.move(p / rel, dest / rel)
-        return {"path": str(dest.relative_to(self.data))}
+        return {"path": dest.relative_to(self.data).as_posix()}
 
     def item_delete(self, body: dict) -> dict:
-        """ごみ箱へ移す（gio trash。ファイルマネージャのごみ箱から戻せる）。"""
+        """ごみ箱へ移す（ファイルマネージャのごみ箱から戻せる）。"""
         p = self._item(body.get("path", ""))
         self._close_inside(p)
-        if shutil.which("gio") and subprocess.run(["gio", "trash", str(p)], capture_output=True).returncode == 0:
+        if compat.trash(p):   # Ubuntu は gio trash、Windows はごみ箱
             return {"trash": True}
+        if compat.WINDOWS:
+            raise sync.SyncError(f"{p.name} をごみ箱へ移せなかった（ほかのアプリが開いていないか確かめる）")
         trash = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "Trash"
         (trash / "files").mkdir(parents=True, exist_ok=True)
         (trash / "info").mkdir(parents=True, exist_ok=True)
@@ -542,13 +544,7 @@ class App:
     # ---- 取り込む元を選ぶ窓（ホームフォルダの中。最初はダウンロード）----
     @staticmethod
     def _downloads() -> Path:
-        try:
-            d = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=3).stdout.strip()
-            if d and Path(d).is_dir():
-                return Path(d)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        return Path.home() / "Downloads" if (Path.home() / "Downloads").is_dir() else Path.home()
+        return compat.downloads_dir()
 
     def _in_home(self, path: str) -> Path:
         home = Path.home().resolve()
@@ -577,7 +573,7 @@ class App:
             except OSError:
                 continue
         entries.sort(key=lambda e: -e["mtime"])   # ダウンロードは新しいものから
-        rel = "~" if p == home else "~/" + str(p.relative_to(home))
+        rel = "~" if p == home else "~/" + p.relative_to(home).as_posix()
         return {"dir": str(p), "label": rel, "parent": str(p.parent) if p != home else None,
                 "downloads": str(self._downloads()), "home": str(home), "entries": entries}
 
@@ -597,7 +593,7 @@ class App:
             dest, n = base / f"{stem}_{n}", n + 1
         shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules"))
         mains = [t for t in dest.rglob("*.tex") if is_main(t)]
-        return {"dir": str(dest.relative_to(self.data)), "mains": len(mains)}
+        return {"dir": dest.relative_to(self.data).as_posix(), "mains": len(mains)}
 
     def mkdir(self, body: dict) -> dict:
         name = _safe_name(body.get("name", ""))
@@ -607,7 +603,7 @@ class App:
         if d.exists():
             raise sync.SyncError(f"{name} は既にある")
         d.mkdir(parents=True)
-        return {"path": str(d.relative_to(self.data))}
+        return {"path": d.relative_to(self.data).as_posix()}
 
     def import_(self, path: str, name: str, data: bytes) -> dict:
         """ブラウザから受け取った zip を、一覧で開いているフォルダに展開する。同名があれば _2, _3 … を付ける。"""
@@ -620,12 +616,12 @@ class App:
             tmp.write(data)
             tmp.flush()
             mains = import_zip(Path(tmp.name), dest)
-        return {"dir": str(dest.relative_to(self.data)), "mains": len(mains)}
+        return {"dir": dest.relative_to(self.data).as_posix(), "mains": len(mains)}
 
     def rename_txt(self, body: dict) -> dict:
         p = self._data_path(body["file"])
         top = self.data / p.relative_to(self.data).parts[0]
-        return {"tex": str(rename_to_tex(p, top).relative_to(self.data))}
+        return {"tex": rename_to_tex(p, top).relative_to(self.data).as_posix()}
 
     # ---- 原稿を開く・閉じる ----
     def open(self, tex: Path, tab: str | None = None) -> Project:

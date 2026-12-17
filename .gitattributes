@@ -1,0 +1,5 @@
+# Ubuntu のスクリプトは LF、Windows のバッチは CRLF のまま（どちらの OS で clone しても動くように）
+*.sh   text eol=lf
+*.py   text eol=lf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf

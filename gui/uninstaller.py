@@ -7,7 +7,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout
 
 from gui.common import REPO, body, card, run, title
-from overleaf_compiler import install
+from overleaf_compiler import compat, install
 
 
 class _Worker(QThread):
@@ -38,7 +38,7 @@ class Uninstaller(QDialog):
         lay.addSpacing(12)
         lay.addWidget(card(body(
             "消えるもの\n\n"
-            "  ・ アプリの一覧とドックのアイコン\n"
+            + ("  ・ スタートメニューのショートカット\n" if compat.WINDOWS else "  ・ アプリの一覧とドックのアイコン\n") +
             "  ・ 端末の  overleaf-compiler  コマンド\n"
             "  ・ 裏で動いているサーバー（止めます）と、その記録・設定\n\n"
             "残るもの\n\n"
@@ -49,8 +49,8 @@ class Uninstaller(QDialog):
         s = install.status()
         self.texlive = QCheckBox("TeX Live も消す（~/texlive。ほかの LaTeX のソフトも使えなくなる）")
         self.texlive.setVisible(bool(s["texlive_user"]))
-        self.pandoc = QCheckBox("pandoc も消す（~/.local/bin/pandoc）")
-        self.pandoc.setVisible((install.BIN / "pandoc").exists())
+        self.pandoc = QCheckBox(f"pandoc も消す（{install.BIN / compat.exe('pandoc')}）")
+        self.pandoc.setVisible((install.BIN / compat.exe("pandoc")).exists())
         self.history = QCheckBox("変更履歴も消す（ファイルの前の版。消すと戻せない）")
         self.history.setVisible((install.STATE / "history").exists())
         lay.addWidget(self.texlive)

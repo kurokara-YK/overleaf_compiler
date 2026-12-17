@@ -6,6 +6,8 @@ import re
 import shutil
 from pathlib import Path
 
+from .compat import tool_in
+
 # Overleaf へ出す zip に入れないもの（中間生成物・バックアップ・zip）
 EXCLUDE_SUFFIXES = (
     ".aux", ".bbl", ".bcf", ".blg", ".dvi", ".fdb_latexmk", ".fls", ".log",
@@ -26,7 +28,7 @@ def ensure_texlive() -> None:
         return
     bins = sorted(Path.home().glob("texlive/*/bin/*"), reverse=True)
     for b in bins:
-        if (b / "latexmk").exists():
+        if tool_in(b, "latexmk"):
             os.environ["PATH"] = f"{b}{os.pathsep}{os.environ['PATH']}"
             return
     raise ProjectError("latexmk が見つからない。TeX Live を入れること（README 参照）")
@@ -148,7 +150,7 @@ def list_tree(tex: Path) -> list[dict]:
         for p in sorted(d.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
             if p.name.startswith(".") and p.name != ".latexmkrc":
                 continue
-            rel = str(p.relative_to(base))
+            rel = p.relative_to(base).as_posix()
             if p.is_dir():
                 if p.name in _SKIP_DIRS:
                     continue
@@ -207,7 +209,7 @@ def _folder_info(d: Path, base: Path, mains: list[Path] | None = None) -> dict:
     other = [f for f in sorted(d.glob("*")) if f.is_file() and f.suffix in (".txt", ".ltx", ".latex")
              and is_main(f)] if not mains else []
     files = [f for f in d.iterdir() if f.is_file()]
-    rel = lambda p: str(p.relative_to(base))
+    rel = lambda p: p.relative_to(base).as_posix()
     return {
         "dir": rel(d) if d != base else "", "name": d.name,
         "mains": [{**_main_info(m), "tex": rel(m)} for m in mains],
@@ -236,7 +238,7 @@ def browse(data: Path, rel: str) -> dict:
             inner = [f for f in list_folders(p) if f["mains"] or f["not_tex"]]
             entries.append({**info, "kind": "folder", "count": len(inner),
                             "mtime": max([f["mtime"] for f in inner] + [info["mtime"]])})
-    return {"path": str(d.relative_to(data)) if d != data else "", "entries": entries}
+    return {"path": d.relative_to(data).as_posix() if d != data else "", "entries": entries}
 
 
 def search_tree(data: Path, rel: str, q: str, limit: int = 300) -> dict:
@@ -255,7 +257,7 @@ def search_tree(data: Path, rel: str, q: str, limit: int = 300) -> dict:
         if d == base:
             continue
         info = _folder_info(d, data)
-        where = str(d.parent.relative_to(data)) if d.parent != data else ""
+        where = d.parent.relative_to(data).as_posix() if d.parent != data else ""
         if info["mains"] or info["not_tex"]:
             subs[:] = []   # 原稿の中の下位フォルダは原稿の一部
             if hit(info["name"], *[m["name"] for m in info["mains"]], *[x["name"] for x in info["not_tex"]]):
@@ -266,7 +268,7 @@ def search_tree(data: Path, rel: str, q: str, limit: int = 300) -> dict:
                             "mtime": max([f["mtime"] for f in inner] + [info["mtime"]])})
         if len(entries) >= limit:
             break
-    return {"path": str(base.relative_to(data)) if base != data else "", "entries": entries, "search": q}
+    return {"path": base.relative_to(data).as_posix() if base != data else "", "entries": entries, "search": q}
 
 
 def rename_to_tex(path: Path, workspace: Path) -> Path:

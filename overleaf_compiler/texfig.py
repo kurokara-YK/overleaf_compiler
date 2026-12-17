@@ -19,10 +19,11 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .compat import CACHE
 from .project import latexmk_args
 
 failed = 0   # 直前の figures_to_images で組めなかった図・表の数（Word の表示を作り置きするか決める）
-FIG_CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "overleaf-compiler" / "word" / "figs"
+FIG_CACHE = CACHE / "word" / "figs"
 _SIMPLE_MATH = {r"\pm": "±", "-": "−", "+": "+", r"\times": "×", r"\mp": "∓", r"\sim": "〜", r"\circ": "°",
                 r"\degree": "°", r"\cdot": "・", r"\leq": "≤", r"\geq": "≥", r"\le": "≤", r"\ge": "≥", r"\approx": "≈"}
 _COMPLEX_TABLE = re.compile(r"\\(?:multicolumn|multirow|shortstack|makecell)\b")

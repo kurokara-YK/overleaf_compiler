@@ -19,7 +19,6 @@
 """
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -28,7 +27,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from . import sync
+from . import compat, sync
 from .project import list_tree
 
 KINDS = {"highlight": "コメント", "strike": "削除の提案", "replace": "置換の提案",
@@ -51,13 +50,8 @@ def mtime(tex: Path) -> str:
 @contextmanager
 def _locked(tex: Path):
     """読んで書き換えるあいだ、原稿のフォルダを占有する（画面と CLI が同時に書いても壊れない）。"""
-    fd = os.open(tex.parent, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+    with compat.dir_lock(tex.parent):
         yield
-    finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-        os.close(fd)
 
 
 def _read(tex: Path) -> list[dict]:
@@ -141,7 +135,7 @@ def anchor(tex: Path, root: Path, page: int, x: float, y: float, quote: str) -> 
 
 
 def _rel(tex: Path, p: Path) -> str:
-    return os.path.relpath(p.resolve(), tex.parent.resolve())
+    return Path(os.path.relpath(p.resolve(), tex.parent.resolve())).as_posix()
 
 
 def locate(tex: Path, root: Path, c: dict, cache: dict) -> dict:

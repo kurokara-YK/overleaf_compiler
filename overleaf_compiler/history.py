@@ -9,12 +9,13 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
-import os
 import threading
 import time
 from pathlib import Path
 
-ROOT = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "overleaf-compiler" / "history"
+from .compat import STATE
+
+ROOT = STATE / "history"
 MERGE_SECONDS = 60
 KEEP_PER_FILE = 300
 
@@ -86,7 +87,7 @@ class History:
         """まだ版が無いファイルは、今の中身を「最初の版」として残す（原稿を開いたとき）。"""
         known = {e["path"] for e in self.entries}
         for f in files:
-            rel = str(f.relative_to(self.base))
+            rel = f.relative_to(self.base).as_posix()
             if rel not in known and f.is_file() and f.stat().st_size < 4 * 1024 * 1024:
                 self.record(rel, f.read_bytes(), "first")
 

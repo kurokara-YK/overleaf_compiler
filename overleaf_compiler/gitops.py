@@ -194,7 +194,7 @@ def folders(_=None) -> dict:
     for g in sorted(DATA.rglob(".git")):
         d = g.parent
         if d != DATA and not any(x.startswith(".") for x in d.relative_to(DATA).parts):
-            out.append(str(d.relative_to(DATA)))
+            out.append(d.relative_to(DATA).as_posix())
         if len(out) > 200:
             break
     return {"folders": out}
@@ -294,7 +294,7 @@ def clone(body: dict) -> dict:
     if r.returncode:
         shutil.rmtree(dest, ignore_errors=True)
         raise GitError((r.stderr or r.stdout).strip()[:800] or "取り込めなかった")
-    rel = str(dest.relative_to(DATA.resolve()))
+    rel = dest.relative_to(DATA.resolve()).as_posix()
     c = Ctx({"mode": "data", "dir": rel})
     branch = c.git("branch", "--show-current").strip() or "main"
     try:

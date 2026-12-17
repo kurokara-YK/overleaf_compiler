@@ -252,7 +252,7 @@ def _mains(root: Path) -> list[str]:
     out = []
     for d, ms in sorted(found.items()):
         first = _default_main(d, ms)
-        out += [str(m.relative_to(root)) for m in ([first] if first else []) + [m for m in ms if m != first]]
+        out += [m.relative_to(root).as_posix() for m in ([first] if first else []) + [m for m in ms if m != first]]
     return out
 
 

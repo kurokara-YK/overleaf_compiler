@@ -43,7 +43,7 @@ def summarize(tex: Path) -> dict:
         if not f:
             return None
         p = (base / f).resolve()
-        return str(p.relative_to(base)) if p.is_relative_to(base) else str(p)
+        return p.relative_to(base).as_posix() if p.is_relative_to(base) else str(p)
 
     errors = [{"file": rel(m.group(1)), "line": int(m.group(2)), "msg": m.group(3)}
               for m in _ERR.finditer(log)]

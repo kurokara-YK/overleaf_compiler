@@ -18,6 +18,7 @@ import threading
 import time
 from pathlib import Path
 
+from .compat import exe
 from .claude import ClaudeError, WAIT, _last_sessions, set_last
 
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
@@ -35,7 +36,7 @@ def find_codex() -> str | None:
     """PATH の codex。無ければ VS Code の Codex 拡張に入っているもの（版の新しい方）。"""
     if p := shutil.which("codex"):
         return p
-    exts = sorted(Path.home().glob(".vscode/extensions/openai.chatgpt-*/bin/*/codex"),
+    exts = sorted(Path.home().glob(f".vscode/extensions/openai.chatgpt-*/bin/*/{exe('codex')}"),
                   key=lambda p: p.stat().st_mtime, reverse=True)
     return str(exts[0]) if exts else None
 
@@ -417,7 +418,7 @@ class CodexChat:
 
     def _rel(self, path: str) -> str:
         try:
-            return os.path.relpath(path, self.cwd) if os.path.isabs(path) else path
+            return Path(os.path.relpath(path, self.cwd)).as_posix() if os.path.isabs(path) else path
         except ValueError:
             return path
 

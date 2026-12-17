@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 import sys
 
 from PySide6.QtCore import QThread, Signal
@@ -15,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from gui.common import REPO, body, card, run, status_row, title
-from overleaf_compiler import install
+from overleaf_compiler import compat, install
 
 
 class WelcomePage(QWizardPage):
@@ -96,6 +95,12 @@ class OptionsPage(QWizardPage):
             cb = QCheckBox(label)
             cb.setChecked(key != "autostart")
             self.cb[key] = cb
+            if compat.WINDOWS and key == "pin":   # Windows のタスクバーへのピン留めは、アプリからはできない
+                cb.setChecked(False)
+                continue
+            if compat.WINDOWS and key == "launcher":
+                cb.setText("スタートメニューに追加する")
+                note = "スタートメニューから開けます。「overleaf-compiler 設定」でサーバーを止める・設定を開く"
             lay.addWidget(cb)
             lay.addWidget(body(f"        {note}", "Subtitle"))
             lay.addSpacing(2)
@@ -236,7 +241,7 @@ class InstallerWizard(QWizard):
 
     def _after(self, result: int) -> None:
         if result and self.done_page.open_now.isChecked():
-            subprocess.Popen([str(REPO / "overleaf_compiler.sh"), "app"], start_new_session=True)
+            compat.spawn(compat.app_command("app"))
 
 
 def main() -> int:

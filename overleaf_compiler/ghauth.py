@@ -12,13 +12,12 @@ import platform
 import re
 import shutil
 import subprocess
-import tarfile
 import threading
 import urllib.request
 from urllib.parse import quote
-from pathlib import Path
 
-BIN = Path.home() / ".local" / "bin"
+from .compat import BIN, WINDOWS, exe, extract_one
+
 HOST = "github.com"
 
 
@@ -29,25 +28,23 @@ class GhError(Exception):
 def find_gh() -> str | None:
     if p := shutil.which("gh"):
         return p
-    return str(BIN / "gh") if (BIN / "gh").exists() else None
+    return str(BIN / exe("gh")) if (BIN / exe("gh")).exists() else None
 
 
 def install_gh(_=None) -> dict:
-    """gh の公式のリリースを ~/.local/bin に入れる。"""
+    """gh の公式のリリースを ~/.local/bin（Windows は %LOCALAPPDATA%/overleaf-compiler/bin）に入れる。"""
     if find_gh():
         return {"gh": find_gh()}
     arch = "arm64" if platform.machine() in ("aarch64", "arm64") else "amd64"
     try:
         with urllib.request.urlopen("https://api.github.com/repos/cli/cli/releases/latest", timeout=30) as r:
             tag = json.load(r)["tag_name"]
-        url = f"https://github.com/cli/cli/releases/download/{tag}/gh_{tag[1:]}_linux_{arch}.tar.gz"
-        with urllib.request.urlopen(url, timeout=300) as r, tarfile.open(fileobj=r, mode="r|gz") as tf:
-            for m in tf:
-                if m.name.endswith("/bin/gh"):
-                    BIN.mkdir(parents=True, exist_ok=True)
-                    (BIN / "gh").write_bytes(tf.extractfile(m).read())
-                    (BIN / "gh").chmod(0o755)
-                    break
+        if WINDOWS:
+            url = f"https://github.com/cli/cli/releases/download/{tag}/gh_{tag[1:]}_windows_{arch}.zip"
+            extract_one(url, "bin/gh.exe", BIN / "gh.exe")
+        else:
+            url = f"https://github.com/cli/cli/releases/download/{tag}/gh_{tag[1:]}_linux_{arch}.tar.gz"
+            extract_one(url, "/bin/gh", BIN / "gh")
     except Exception as e:
         raise GhError(f"gh を入れられなかった（{e}）")
     if not find_gh():

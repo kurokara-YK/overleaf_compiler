@@ -13,12 +13,12 @@ import hashlib
 import os
 import re
 import shutil
-import signal
 import subprocess
 import threading
 import time
 from pathlib import Path
 
+from .compat import CACHE, group, kill_tree
 from .project import has_latexmkrc, latexmk_args
 from .report import summarize
 
@@ -33,7 +33,6 @@ _FMT_OK = {"pdflatex", "latex", "platex", "uplatex", "platex-dev", "uplatex-dev"
 # 組版が書き出すファイル。更新を見る対象から外す
 _GENERATED = (".aux", ".bbl", ".bcf", ".blg", ".dvi", ".fdb_latexmk", ".fls", ".log", ".out", ".run.xml",
               ".synctex.gz", ".toc", ".lof", ".lot", ".nav", ".snm", ".xdv", ".fmt", "-tmp", "-tmp.pdf")
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "overleaf-compiler"
 
 
 def _env() -> dict:
@@ -111,10 +110,7 @@ class Watcher:
         self._wake.set()
         p = self._proc
         if p and p.poll() is None:
-            try:
-                os.killpg(p.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            kill_tree(p.pid)   # latexmk が起こした platex なども止める
 
     def poke(self) -> None:
         """ブラウザで保存した。更新の確認を待たずに組み始める。"""
@@ -178,7 +174,7 @@ class Watcher:
             return 1, ""
         self._proc = subprocess.Popen(cmd, cwd=self.tex.parent, env=env or _env(), stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
-                                      errors="replace", start_new_session=True)
+                                      errors="replace", **group())
         out, _ = self._proc.communicate()
         return self._proc.returncode, out
 
@@ -245,7 +241,7 @@ class Watcher:
         env = _env()
         cmd = [self._engine]
         if use_fmt and self._fmt:
-            env["TEXFORMATS"] = f"{self._fmt_dir()}:{env.get('TEXFORMATS', '')}"
+            env["TEXFORMATS"] = f"{self._fmt_dir()}{os.pathsep}{env.get('TEXFORMATS', '')}"   # Windows の区切りは ;
             cmd.append(f"-fmt={self._fmt}")
         cmd += ["-synctex=1", "-interaction=nonstopmode", "-file-line-error", "-recorder", self.tex.name]
         rc, out = self._run(cmd, env)

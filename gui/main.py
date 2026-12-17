@@ -3,7 +3,6 @@
 """
 from __future__ import annotations
 
-import subprocess
 import sys
 
 from PySide6.QtCore import QTimer
@@ -12,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from gui.common import REPO, body, card, restyle, run, status_row, title
-from overleaf_compiler import install, launcher
+from overleaf_compiler import compat, install, launcher
 
 
 class Settings(QWidget):
@@ -40,7 +39,7 @@ class Settings(QWidget):
         row = QHBoxLayout()
         self.b_open = self._btn("開く", lambda: self._launch("app"), "Primary")
         self.b_stop = self._btn("止める", self._stop)
-        self.b_log = self._btn("ログ", lambda: subprocess.Popen(["xdg-open", str(launcher.LOG)]))
+        self.b_log = self._btn("ログ", lambda: compat.open_path(launcher.LOG))
         for b in (self.b_open, self.b_stop, self.b_log):
             row.addWidget(b)
         row.addStretch()
@@ -67,6 +66,7 @@ class Settings(QWidget):
         self.pin.setChecked(install.status()["pinned"])
         self.pin.setEnabled(install.status()["launcher"])
         self.pin.toggled.connect(lambda on: (install.set_pinned(on, lambda m: None), self.refresh()))
+        self.pin.setVisible(not compat.WINDOWS)   # Windows のタスクバーへのピン留めは、アプリからはできない
         self.autostart = QCheckBox("ログインしたら裏で準備しておく（開くのが速くなる）")
         self.autostart.setChecked(install.status()["autostart"])
         self.autostart.toggled.connect(lambda on: install.set_autostart(on, lambda m: None))
@@ -79,15 +79,15 @@ class Settings(QWidget):
         p.setObjectName("Path")
         p.setWordWrap(True)
         prow = QHBoxLayout()
-        prow.addWidget(self._btn("フォルダを開く", lambda: subprocess.Popen(["xdg-open", str(REPO / "data")])))
+        prow.addWidget(self._btn("フォルダを開く", lambda: compat.open_path(REPO / "data")))
         prow.addStretch()
         lay.addWidget(card(p, prow))
         lay.addStretch()
 
         # ---- 下の並び ----
         foot = QHBoxLayout()
-        foot.addWidget(self._btn("セットアップをやり直す", lambda: subprocess.Popen([str(REPO / "setup.sh")], start_new_session=True)))
-        foot.addWidget(self._btn("削除する…", lambda: subprocess.Popen([str(REPO / "アンインストール.sh")], start_new_session=True), "Danger"))
+        foot.addWidget(self._btn("セットアップをやり直す", lambda: compat.spawn(compat.gui_command("gui.installer"))))
+        foot.addWidget(self._btn("削除する…", lambda: compat.spawn(compat.gui_command("gui.uninstaller")), "Danger"))
         foot.addStretch()
         foot.addWidget(self._btn("閉じる", self.close))
         outer.addLayout(foot)
@@ -104,7 +104,7 @@ class Settings(QWidget):
         return b
 
     def _launch(self, *args: str) -> None:
-        subprocess.Popen([str(REPO / "overleaf_compiler.sh"), *args], start_new_session=True)
+        compat.spawn(compat.app_command(*args))
         QTimer.singleShot(1500, self._refresh_server)
 
     def _stop(self) -> None:
@@ -125,8 +125,10 @@ class Settings(QWidget):
         self.req.addLayout(status_row("Claude Code", True if s["claude"] else None, s["claude"] or "無くてもよい（右のチャット欄に使う）"))
         self.req.addLayout(status_row("Codex", True if s["codex"] else None, s["codex"] or "無くてもよい（右のチャット欄で Codex を使う）"))
         self.req.addLayout(status_row("コマンド", s["command"], "端末で overleaf-compiler を使える" if s["command"] else "まだ（セットアップで作る）"))
-        self.req.addLayout(status_row("アプリの一覧", s["launcher"], "登録済み" if s["launcher"] else "まだ（セットアップで登録する）"))
-        self.req.addLayout(status_row("ドック", s["pinned"] or None, "ピン留めしている" if s["pinned"] else "ピン留めしていない（下の「開き方」で切り替える）"))
+        self.req.addLayout(status_row("スタートメニュー" if compat.WINDOWS else "アプリの一覧", s["launcher"],
+                                      "登録済み" if s["launcher"] else "まだ（セットアップで登録する）"))
+        if not compat.WINDOWS:
+            self.req.addLayout(status_row("ドック", s["pinned"] or None, "ピン留めしている" if s["pinned"] else "ピン留めしていない（下の「開き方」で切り替える）"))
         self._refresh_server()
 
     def _refresh_server(self) -> None:

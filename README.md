@@ -86,7 +86,7 @@ Overleaf とのやり取りは，**人が手で行う「ダウンロード」と
 
 | 項目 | 内容 |
 | --- | --- |
-| OS | Linux（Ubuntu 24.04 で確認．Ubuntu 26.04 は Wayland の画面・Ptyxis の端末に合わせてあるが，まだ確かめていない） |
+| OS | Linux（Ubuntu 24.04 で確認．Ubuntu 26.04 は Wayland の画面・Ptyxis の端末に合わせてあるが，まだ確かめていない）／Windows 10・11（[Windows で使う](#windows-で使う)） |
 | Python | 3.10 以上（標準ライブラリだけで動きます） |
 | ブラウザ | Chrome・Vivaldi・Chromium・Brave・Edge ならアプリのウィンドウで開く．Firefox などはタブで開く．開けなかったときは端末に URL を出す |
 | TeX | TeX Live（`install.sh` がホームディレクトリに入れます） |
@@ -120,6 +120,32 @@ Chromium 系のブラウザ（Vivaldi・Chrome・Chromium・Brave・Edge）が�
 アプリの一覧に出るアイコンは本体の1つだけです（セットアップのアイコンは，導入が終わると本体に置き換わります）．
 入れ直しと削除は，本体を右クリック →「設定・状態を確認する」の **セットアップをやり直す**／**削除する…** から．
 **原稿（`data/`）と変更履歴は消しません**（変更履歴と TeX Live は，選んだときだけ消します）．
+
+### Windows で使う
+
+Ubuntu と同じプログラムが，そのまま Windows でも動きます（ブランチや別の版はありません）．違うのは入口と置き場所だけです．
+
+1. [Python](https://www.python.org/downloads/)（3.10 以上）を入れる．入れるときに「Add python.exe to PATH」に印を付ける
+2. このリポジトリを clone するか zip で落として展開する
+3. フォルダの **`はじめにこれを実行.bat`** をダブルクリックする．
+   セットアップの画面に使う PySide6 が無ければ `pip install --user PySide6` で入れてから，Ubuntu と同じセットアップの画面が開きます
+
+終わると，スタートメニューに **overleaf-compiler**（本体）と **overleaf-compiler 設定**（サーバーを止める・セットアップのやり直し・削除）が出ます．
+端末（PowerShell・コマンドプロンプト）では，開き直したあと `overleaf-compiler` で起動できます．
+セットアップせずに試すときは，フォルダで `overleaf_compiler.bat` を実行します（`overleaf_compiler.sh` と同じ）．
+
+| 入れるもの | Ubuntu | Windows |
+| --- | --- | --- |
+| TeX Live | `~/texlive/<年>` | `%USERPROFILE%\texlive\<年>`（TeX Live の Windows 版） |
+| TeX Live の PATH | `~/.bashrc` に1行足す | ユーザーの環境変数 `Path` に足す |
+| pandoc・gh・`overleaf-compiler` コマンド | `~/.local/bin` | `%LOCALAPPDATA%\overleaf-compiler\bin`（ユーザーの `Path` に足す） |
+| アプリの登録 | アプリの一覧（`.desktop`）とドック | スタートメニューのショートカット |
+| サーバーの記録・ログ・変更履歴 | `~/.local/share/overleaf-compiler` | `%LOCALAPPDATA%\overleaf-compiler` |
+| 設定 | `~/.config/overleaf-compiler` | `%APPDATA%\overleaf-compiler` |
+
+- アプリのウィンドウは Edge（Windows に必ず入っている）か Chrome・Brave・Vivaldi で開きます．既定のブラウザが Chromium 系ならそれを使います
+- 削除は「overleaf-compiler 設定」の **削除する…** か，**`アンインストール.bat`** から．原稿（`data\`）は消しません
+- タスクバーへのピン留めは，スタートメニューの overleaf-compiler を右クリック →「タスクバーにピン留めする」で行います（アプリからはできません）
 
 ### 端末でセットアップする
 
@@ -471,6 +497,8 @@ I-OTF明朝Pro L（イワタ）のような市販のフォントは TeX Live に
 | `overleaf_compiler/claude.py` | 右のチャット欄．Claude Code（`claude` CLI）を原稿のフォルダで動かし，画面とやり取りする |
 | `overleaf_compiler/codex.py` | 右のチャット欄の Codex 版．`codex app-server` を原稿のフォルダで動かし，claude.py と同じ形で画面とやり取りする |
 | `overleaf_compiler.sh` | 起動スクリプト．`~/.local/bin/overleaf-compiler` はここへのリンクです |
+| `はじめにこれを実行.bat` / `アンインストール.bat` / `overleaf_compiler.bat` | Windows の入口（セットアップ／削除／起動）．中で呼ぶものは Ubuntu と同じ |
+| `overleaf_compiler/compat.py` | Ubuntu と Windows の違い（置き場所・プロセスの止め方・ファイルの排他・ごみ箱・端末・PATH・ショートカット）をここに集めている |
 | `pyproject.toml` | pip / pipx で入れる場合の定義（入れなくても動きます） |
 | `overleaf_compiler/cli.py` | コマンド（serve / check / comments / import / export / build / clean） |
 | `overleaf_compiler/server.py` | ローカルのサーバ（HTTP の受け口と起動）．127.0.0.1 でしか待ち受けません |
@@ -523,7 +551,9 @@ I-OTF明朝Pro L（イワタ）のような市販のフォントは TeX Live に
 | ポートが使用中 | 自動で次の番号を使います．表示された URL を開きます |
 | Overleaf で組めない | Menu → Main document が主文書になっているか，`latexmkrc` が最上位にあるかを確認する |
 | 文書の中から外部コマンドを実行する原稿が組めない | `\ShellEscape` などは安全のため実行しません |
-| TeX Live を消したい | `~/texlive` と `~/.texlive<年>` を消し，`~/.bashrc` の該当行を消す |
+| TeX Live を消したい | `~/texlive` と `~/.texlive<年>` を消し，`~/.bashrc` の該当行を消す（Windows は削除の画面で「TeX Live も消す」を選ぶ） |
+| Windows で `overleaf-compiler` が見つからない | 端末を開き直す（PATH はセットアップの後に開いた端末から有効）．またはフォルダで `overleaf_compiler.bat` を実行する |
+| Windows で文字化けする | `overleaf_compiler.bat` かスタートメニューから起動する（UTF-8 で動かす設定が入っている） |
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 
