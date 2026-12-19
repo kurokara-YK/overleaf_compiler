@@ -57,7 +57,7 @@ def refs(q: dict) -> dict:
     if not c.is_repo():
         return {"current": "", "local": [], "remote": []}
     each = lambda pat: [b for b in c.git("for-each-ref", "--format=%(refname:short)", pat).split("\n") if b]
-    remote = [b for b in each(f"refs/remotes/{c.remote}") + (each("refs/remotes/origin") if c.mode == "tool" else [])
+    remote = [b for b in each(f"refs/remotes/{c.remote}")
               if not b.endswith("/HEAD") and b != c.remote and b != "origin"]
     return {"current": c.git("branch", "--show-current").strip(), "local": each("refs/heads"),
             "remote": remote, "remote_name": c.remote}
@@ -85,8 +85,6 @@ def log(q: dict) -> dict:
     remote_ref = ref.startswith((f"{c.remote}/", "origin/"))
     has = lambda t: bool(c.git("rev-parse", "--verify", "-q", f"refs/remotes/{t}", check=False).strip())
     track = ref if remote_ref else f"{c.remote}/{ref}"
-    if not remote_ref and not has(track) and c.mode == "tool" and has(f"origin/{ref}"):
-        track = f"origin/{ref}"   # 本体で、自分の GitHub（mine）にまだ送っていない。元のリポジトリと比べる
     has_track = has(track)
     out = c.git("log", ref, "-n", "300", "--format=%x1e%H%x1f%h%x1f%an%x1f%at%x1f%P%x1f%s", "--numstat")
     commits = []

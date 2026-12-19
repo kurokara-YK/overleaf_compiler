@@ -22,16 +22,12 @@ $Py = "$Venv\Scripts\python.exe"
 & $Py -m pip install --quiet --upgrade pip
 & $Py -m pip install --quiet "pyinstaller>=6.10" "PySide6-Essentials>=6.7"
 
-# アイコン（SVG から .ico）
+# アイコン（share/overleaf-compiler.ico。SVG を直したら作り直す）
 New-Item -ItemType Directory -Force build | Out-Null
-& $Py -c @"
-import sys
-from PySide6.QtGui import QGuiApplication, QIcon
-app = QGuiApplication(sys.argv)
-ok = QIcon(r'$Root\share\overleaf-compiler.svg').pixmap(256, 256).save(r'$Root\build\overleaf-compiler.ico', 'ICO')
-sys.exit(0 if ok else 1)
-"@
-if ($LASTEXITCODE) { throw "アイコンを作れなかった" }
+if (-not (Test-Path "$Root\share\overleaf-compiler.ico")) {
+  & $Py "$Root\packaging\make_ico.py" "$Root\share\overleaf-compiler.svg" "$Root\share\overleaf-compiler.ico"
+  if ($LASTEXITCODE) { throw "アイコンを作れなかった" }
+}
 
 # exe（dist\overleaf-compiler）
 & $Py -m PyInstaller --noconfirm --clean --distpath dist --workpath build\pyinstaller packaging\windows\overleaf-compiler.spec

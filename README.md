@@ -78,7 +78,6 @@ Overleaf とのやり取りは，**人が手で行う「ダウンロード」と
 | 🕘 履歴 | Overleaf の History と同じ画面．左にファイル，中央に選んだ版の中身（足した行は緑，消した行は赤の取り消し線，行の中で変わった文字は濃い色），右に日付ごとの版の一覧と**ラベル**（版の ⋮ から付ける）．「この版に戻す」 |
 | 表示 → テーマ | **ライト・ダーク・システムに合わせる**（Overleaf と同じ）．ブラウザに覚える |
 | PDF | リコンパイル・ログ（エラー数）・ダウンロード・ページ番号・拡大縮小．文字の選択とコピー |
-| **✳ Claude** / **Codex**（右上） | 右に Claude Code か Codex のチャット欄を出す（エディタ｜PDF｜チャット欄）．それぞれ VS Code の拡張と同じ操作（[7. Claude Code・Codex と話しながら直す](#7-claude-codecodex-と話しながら直す)） |
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 
@@ -91,8 +90,6 @@ Overleaf とのやり取りは，**人が手で行う「ダウンロード」と
 | ブラウザ | Chrome・Vivaldi・Chromium・Brave・Edge ならアプリのウィンドウで開く．Firefox などはタブで開く．開けなかったときは端末に URL を出す |
 | TeX | TeX Live（`install.sh` がホームディレクトリに入れます） |
 | PySide6 | セットアップ・削除・設定の画面に使います（無ければ端末で `install.sh` を使う） |
-| Claude Code | 無くても動きます．右のチャット欄に使います（`claude` コマンドか，VS Code の Claude Code 拡張） |
-| Codex | 無くても動きます．右のチャット欄で Codex を使うときに使います（`codex` コマンドか，VS Code の Codex 拡張） |
 
 画面で使う部品（PDF 表示の pdf.js，エディタの CodeMirror，Markdown 表示の marked，フォント）は
 リポジトリに同梱しているので，インターネットにつながっていなくても動きます．
@@ -115,7 +112,7 @@ Overleaf とのやり取りは，**人が手で行う「ダウンロード」と
 | 原稿の置き場所 | `ドキュメント\overleaf-compiler` | `~/ドキュメント/overleaf-compiler` |
 
 **初めて開くと，セットアップの画面が出ます．** ここで TeX Live（約 5 GB・30 分ほど．ホームフォルダの `texlive` に入れる）と，Word に書き出す pandoc・GitHub に上げる gh を入れます（どれも既定で印が付いています．入っているものは飛ばします）．
-インストーラに TeX Live を含めないのは，大きすぎるうえ，ほかの LaTeX のソフトと共用できるようにするためです．Claude Code・Codex・ブラウザも含めません（入っていれば使います）．
+インストーラに TeX Live を含めないのは，大きすぎるうえ，ほかの LaTeX のソフトと共用できるようにするためです．ブラウザも含めません（入っているものを使います）．
 
 原稿の置き場所は，「設定・状態」の画面の **原稿の置き場所 → 変更…** で変えられます．消しても，原稿・変更履歴・TeX Live は残ります．
 
@@ -163,7 +160,7 @@ Ubuntu と同じプログラムが，そのまま Windows でも動きます（�
 | サーバーの記録・ログ・変更履歴 | `~/.local/share/overleaf-compiler` | `%LOCALAPPDATA%\overleaf-compiler` |
 | 設定 | `~/.config/overleaf-compiler` | `%APPDATA%\overleaf-compiler` |
 
-- アプリのウィンドウは Edge（Windows に必ず入っている）か Chrome・Brave・Vivaldi で開きます．既定のブラウザが Chromium 系ならそれを使います
+- **既定のブラウザ**で開きます．既定が Chromium 系（Vivaldi・Chrome・Brave・Edge）なら専用のアプリのウィンドウ，Firefox などならふつうのタブで開きます
 - 削除は「overleaf-compiler 設定」の **削除する…** か，**`アンインストール.bat`** から．原稿（`data\`）は消しません
 - タスクバーへのピン留めは，スタートメニューの overleaf-compiler を右クリック →「タスクバーにピン留めする」で行います（アプリからはできません）
 
@@ -332,52 +329,18 @@ zip には中間生成物・組んだ PDF・バックアップを入れません
 同じ「ダウンロード」から，PDF と Word（.docx）・Markdown（.md）・HTML（.html）にも書き出せます．
 Word などへの書き出しは pandoc に任せているので，数式や表，独自のクラスの体裁は崩れることがあります．
 
-### 7. Claude Code・Codex と話しながら直す
+### 7. GitHub に上げる（⎇ Git）
 
-右上の **✳ Claude**（または **Ctrl+Shift+L**）で，右に Claude Code のチャット欄が開きます．
-VS Code の Claude Code 拡張と同じ並び・同じ操作です．Claude Code のログインをそのまま使います（API キーは要りません）．
-
-| 場所 | できること |
-| --- | --- |
-| 入力欄 | **Enter** で送る・**Shift+Enter** で改行・**Esc** で返答を止める・**Shift+Tab** でモードを切り替える．画像は貼り付け・ドロップで添付 |
-| 👁 ファイル名 | 開いているファイルとカーソルの行（選んでいれば選んだ行）を添えて送る．押すと添えない |
-| **＋** | Upload from computer（添付）・Add context（`@` でファイルを指す）・Browse the web |
-| **／** | Filter actions…．Clear conversation・Rewind・Export conversation・Switch model・Account & usage・Thinking・Effort・MCP servers・Hooks・Permissions・Status・Memory・Instructions・Slash commands など．入力の先頭に `/` を打っても開く |
-| モデル | Default・Opus・Sonnet・Fable・Haiku など（Claude Code が使えるもの）と Effort（考える深さ） |
-| モード | Manual（毎回確認）・Edit automatically・Plan・Auto |
-| 🎤 | 音声入力（ブラウザの音声認識．Vivaldi では使えないことがあり，Chrome なら使えます） |
-| 上のタブ | 会話ごとのタブ．Claude と Codex を混ぜて並べられ，**同時に動かせる**．裏で返答中のタブは緑の点，終わったタブはオレンジの点．× か中クリックで閉じる．原稿を開き直しても同じタブが戻る |
-| 🕘 / ⊕ | 過去の会話を開く（Resume）／新しいタブで新しい会話 |
-| 自分の発言を押す | その発言の前まで戻す（Rewind．コードと会話・会話だけ・コードだけ） |
-
-返答が伸びると，一番下を自動で追いかけます（上へスクロールして読んでいる間は追いかけず，一番下へ戻すとまた追いかける．VS Code と同じ）．
-Claude がファイルを直すと，自動で組み直され，エディタと PDF に出ます．Manual や Auto で確認が要るときは，
-入力欄の代わりに「Allow Claude to Edit …?」が出るので，**1 Yes / 2 Yes, allow all edits during this session / 3 No** から選びます．
-
-右上の **Codex** を押すと，同じ場所が Codex のチャット欄に切り替わります（もう一度押すと閉じる）．
-VS Code の Codex 拡張と同じ項目で，Codex のログイン（`~/.codex`）をそのまま使います．Claude と Codex の会話は別々に残ります．
-
-| 場所 | できること |
-| --- | --- |
-| 入力欄 | Ask Codex anything．`@` でファイルを指す．画像は貼り付け・ドロップで添付 |
-| モデル | Select model（GPT-6-Astra など，Codex が使えるもの）と Reasoning（Light・Medium・High・Extra High など） |
-| 承認 | How should Codex actions be approved?：Ask for approval・Approve for me・Full access・Custom (config.toml) |
-| **／** | New chat・Resume・Fork chat・Compact・Model・Reasoning・Permissions・Status・MCP・Init・Rewind・Export conversation |
-| 確認の画面 | **1 Yes / 2 Yes, and don't ask again this session / 3 No, and tell Codex what to do differently** |
-| 自分の発言を押す | その発言の前まで，会話と Codex が変えたファイルを戻す（Revert） |
-
-### 8. GitHub に上げる（⎇ Git）
-
-ヘッダ右端の **⎇ Git** で Git の画面を開きます．上の切り替えで，**原稿（data）**（既定）と **overleaf-compiler 本体**を選びます．
+ヘッダ右端の **⎇ Git** で Git の画面を開きます．data の中の原稿のフォルダを，選んだ GitHub のリポジトリ・ブランチへ上げます．
 一覧の各項目の **⋮ → GitHub に上げる…** からも始められます．
 
 | 手順 | 内容 |
 | --- | --- |
 | フォルダ | 上げる data の中のフォルダを選ぶ（原稿1つでも，まとまりでもよい）．まだなら「Git で管理する」（`git init` と LaTeX 用の `.gitignore`．組んだ PDF を入れるかも選べる） |
 | アカウント | 「GitHub にログイン」→ 出たコードをブラウザの github.com/login/device に入れて許可する（デバイスコード．パスワードはアプリに渡さない）．gh（GitHub CLI）が無ければ `~/.local/bin` に入れる．**一度連携すると，アプリを閉じても覚えている**．「連携をやめる」で外せる |
-| リポジトリ | **もうあるリポジトリから選ぶ**か**新しく作る**かをタブで分けている．新しく作るときは非公開・公開を選ぶ（**既定は非公開**．公開は確かめてから作る）．公開のリポジトリを選ぶと警告する．各リポジトリの **⚙ 設定**で，名前・公開範囲・既定のブランチ・ブランチの作成と名前の変更と削除，リポジトリの削除（GitHub と同じく名前を打ち込んで確かめる）ができる |
+| リポジトリ | **もうあるリポジトリから選ぶ**か**新しく作る**かをタブで分けている．新しく作るときは非公開・公開を選ぶ（**既定は非公開**．公開は確かめてから作る）．公開のリポジトリを選ぶと警告する．名前の変更・公開範囲・削除・共同編集者の招待などは GitHub の画面で行う |
 | ブランチ | 送り先のブランチ（既定はリポジトリの既定のブランチ）．新しく作ることもできる |
-| コミット | 変わったファイルを選び，メッセージを書く．**✨ コミットメッセージを自動で作成**で Claude Code・Codex（・Copilot の CLI があれば Copilot）に書かせられる |
+| コミット | 変わったファイルを選び，メッセージを書く |
 | 取り消し | **↶ コミットを取り消す**：直前のコミットとそのときの git add を取り消し，変更を一覧に戻す（ファイルの中身には触らない．メッセージは欄に戻る）．GitHub に送ったコミットは取り消さない．取り込みなどがコンフリクトで止まったら **やめて元に戻す** が出る |
 | push | 送り先（アカウント・リポジトリ・ブランチ）と送るコミットを確かめてから送る．強制 push はしない |
 | 編集履歴 | 上の **編集履歴** に切り替えると，ブランチのコミットを push ごと（まだ送っていない・今回・前回・前々回…）に並べる．選んだ回やコミットで変わったところを，**その版の PDF の上に赤い線**で示す（書き換えた文字に下線，変わった行の左の余白に線，消した場所に印）．右の一覧で変更を順に追える．比べる相手は選べる．**作業中（まだコミットしていない今の原稿）**も比べられる．**⤓ 赤線つき PDF** で，赤線を焼き込み，最後に修正箇所の一覧（番号ごとの前と後の文）を付けた PDF を書き出す（先生に送る「前回からの修正箇所」）．「文字」に切り替えると差分を文字で見る |
@@ -386,16 +349,15 @@ VS Code の Codex 拡張と同じ項目で，Codex のログイン（`~/.codex`�
 
 | だれが | どうする |
 | --- | --- |
-| 持ち主 | ⎇ Git → リポジトリの **⚙ 設定 → 👥 共同編集者…** で，相手の GitHub のユーザー名を入れて招待する（名前で探せる．「編集できる・見るだけ」を選ぶ）．招待中・参加している人の一覧から外すこともできる．アプリを使わない人には招待のページの URL をコピーして送る |
-| 相手 | overleaf-compiler を入れて，一覧の **⤓ GitHub から取り込む** を押す（初めてなら GitHub にログイン）．**届いている招待**の「参加して取り込む」で，今のフォルダに取り込む．送り先（アカウント・リポジトリ・ブランチ）は決まった状態になるので，直したら ⎇ Git からコミットと push をする |
+| 持ち主 | GitHub のリポジトリの **Settings → Collaborators** で，相手の GitHub のユーザー名を招待する |
+| 相手 | GitHub のメールか通知から招待を受ける．overleaf-compiler の一覧の **⤓ GitHub から取り込む** を押し（初めてなら GitHub にログイン），リポジトリを選んで今のフォルダに取り込む．送り先（アカウント・リポジトリ・ブランチ）は決まった状態になるので，直したら ⎇ Git からコミットと push をする |
 
-届いている招待があると，ボタンの横に件数が出ます．非公開のリポジトリは招待された人しか見られません．
+非公開のリポジトリは招待された人しか見られません．
 
 - Overleaf の Git（git.overleaf.com）には上げません
 - 編集履歴の PDF は，その版を `~/.cache/overleaf-compiler/gitpdf/` に取り出して組みます（原稿のフォルダは触らない．版ごとに1回だけ組み，次からはすぐ出る）．push の区切りは，このパソコンから push・取り込みした記録から読みます
-- 公開リポジトリ（本体・公開の原稿のリポジトリ）では，コミットの前に個人名などが入っていないか調べます（「公開前に調べる言葉…」．設定は `~/.config/overleaf-compiler/` に置き，リポジトリには入らない）
-- 原稿のフォルダに作るリポジトリは本体とは別のもので，本体に原稿が入ることはありません
-- **overleaf-compiler 本体**も同じく GitHub にログインし，**自分の GitHub のリポジトリ**を送り先に選んで push します（元の公開リポジトリには送りません）．「最新版に更新」は元の公開リポジトリから取り込みます
+- 公開の原稿のリポジトリでは，コミットの前に個人名などが入っていないか調べます（「公開前に調べる言葉…」．設定は `~/.config/overleaf-compiler/` に置き，リポジトリには入らない）
+- 原稿のフォルダに作るリポジトリは overleaf-compiler 自身のリポジトリとは別のもので，こちらに原稿が入ることはありません
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 
@@ -510,12 +472,10 @@ I-OTF明朝Pro L（イワタ）のような市販のフォントは TeX Live に
 | `install.sh` | 端末でのセットアップ．TeX Live・追加のパッケージ・pandoc・コマンド・アプリの一覧への登録 |
 | `はじめにこれを実行.sh` | セットアップをアプリの一覧に登録し，セットアップの画面を開く（導入後は本体のアイコンに置き換わる） |
 | `setup.sh` / `アンインストール.sh` | セットアップの画面／削除の画面を開く（設定・状態の画面のボタンから呼ばれる．画面が使えなければ端末で同じことをする） |
-| `share/` | アプリの一覧に登録する `.desktop` のひな形（右クリックの項目）とアイコン |
+| `share/` | アプリの一覧に登録する `.desktop` のひな形（右クリックの項目）とアイコン（`.svg`．Windows 用の `.ico` は `packaging/make_ico.py` で作る） |
 | `gui/` | セットアップ・削除・設定の画面（PySide6）．処理は `overleaf_compiler/install.py` と `launcher.py` にある |
 | `overleaf_compiler/install.py` | 導入と削除（`install.sh` とセットアップの画面が同じものを呼ぶ．TeX Live・pandoc・gh） |
 | `overleaf_compiler/launcher.py` | アプリとして開く（サーバーを裏で1つだけ動かし，ブラウザのアプリのウィンドウで開く） |
-| `overleaf_compiler/claude.py` | 右のチャット欄．Claude Code（`claude` CLI）を原稿のフォルダで動かし，画面とやり取りする |
-| `overleaf_compiler/codex.py` | 右のチャット欄の Codex 版．`codex app-server` を原稿のフォルダで動かし，claude.py と同じ形で画面とやり取りする |
 | `overleaf_compiler.sh` | 起動スクリプト．`~/.local/bin/overleaf-compiler` はここへのリンクです |
 | `はじめにこれを実行.bat` / `アンインストール.bat` / `overleaf_compiler.bat` | Windows の入口（セットアップ／削除／起動）．中で呼ぶものは Ubuntu と同じ |
 | `overleaf_compiler/compat.py` | Ubuntu と Windows の違い（置き場所・プロセスの止め方・ファイルの排他・ごみ箱・端末・PATH・ショートカット）をここに集めている |
@@ -537,7 +497,7 @@ I-OTF明朝Pro L（イワタ）のような市販のフォントは TeX Live に
 | `overleaf_compiler/overleaf.py` | zip の展開と，Overleaf へ戻す zip の作成 |
 | `overleaf_compiler/static/index.html` | 画面の骨組み（HTML） |
 | `overleaf_compiler/static/css/` | 画面の見た目（土台・編集画面・コメント） |
-| `overleaf_compiler/static/js/` | 画面の動き．役割ごとのモジュールに分けている（入口は `main.mjs`．コメントは `comments/`，チャット欄は `claude/`） |
+| `overleaf_compiler/static/js/` | 画面の動き．役割ごとのモジュールに分けている（入口は `main.mjs`．コメントは `comments/`） |
 | `overleaf_compiler/static/pdfjs/` | pdf.js（同梱） |
 | `overleaf_compiler/static/pdflib/` | pdf-lib（同梱）．コメント付き PDF の書き出しに使う |
 | `overleaf_compiler/static/codemirror/` | CodeMirror 5（同梱） |
@@ -611,7 +571,7 @@ I-OTF明朝Pro L（イワタ）のような市販のフォントは TeX Live に
 
 ## ライセンス
 
-このリポジトリのコードは自由に利用・改変してください．
+このリポジトリのコードは [MIT License](LICENSE) で公開しています．
 
 同梱している次の部品は，それぞれのライセンスに従います．ライセンスの文面は各フォルダにあります．
 
@@ -623,5 +583,7 @@ I-OTF明朝Pro L（イワタ）のような市販のフォントは TeX Live に
 | marked | MIT | `overleaf_compiler/static/marked/` |
 | Ubuntu Mono | Ubuntu Font Licence 1.0 | `overleaf_compiler/static/fonts/` |
 | Noto Sans | SIL Open Font License 1.1 | `overleaf_compiler/static/fonts/` |
+
+Windows のインストーラ（setup.exe）には，画面の部品として PySide6（Qt for Python．LGPL-3.0）も入ります．
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>

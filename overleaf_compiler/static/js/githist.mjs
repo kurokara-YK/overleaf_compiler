@@ -22,7 +22,7 @@ const msg = (html) => { $("ghMsg").innerHTML = html; $("ghMsg").style.display = 
 export async function showHist(p, isRepo) {
   const same = P && P.mode === p.mode && P.dir === p.dir;
   P = { mode: p.mode, dir: p.dir };
-  kind = store.get(`oc.ghMode.${P.mode}`, P.mode === "tool" ? "text" : "pdf");
+  kind = store.get(`oc.ghMode.${P.mode}`, "pdf");
   if (!same) lg = null;
   if (!isRepo) {
     $("ghRef").innerHTML = ""; $("ghList").innerHTML = '<div class="empty">まだ Git で管理していない（「変更とコミット」から始める）</div>';

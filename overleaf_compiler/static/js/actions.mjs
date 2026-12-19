@@ -2,7 +2,6 @@
 import { $, api, escapeHtml, modal, closeBtn, showToast, fail, url } from "./util.mjs";
 import { cm, saveAll, toggleMd, fontSize } from "./editor.mjs";
 import { setView, setLayout, toggleSide } from "./panels.mjs";
-import { toggleClaude } from "./claude/index.mjs";
 import { newFile, newFolder, itemAct } from "./tree.mjs";
 import { showHistory } from "./history.mjs";
 import { openSearch } from "./search.mjs";
@@ -99,7 +98,6 @@ export async function runAct(a) {
     case "theme": return setTheme(v);
     case "edmode": return setEdMode(v);
     case "toggleSide": return toggleSide();
-    case "claude": return toggleClaude();
     case "comments": return setView("comments");
     case "mdPreview": return toggleMd();
     case "fit": return fitWidth();

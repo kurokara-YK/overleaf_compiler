@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>overleaf-compiler</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48 256x256" href="/favicon.ico">
 <script>/* テーマを最初の描画の前に決める（ちらつかないように）。theme.mjs と同じ判定 */
 try { const t = localStorage.getItem("oc.theme") || "system";
   document.documentElement.dataset.theme = t === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
@@ -17,7 +18,6 @@ try { const t = localStorage.getItem("oc.theme") || "system";
 <link rel="stylesheet" href="/static/css/base.css">
 <link rel="stylesheet" href="/static/css/ide.css">
 <link rel="stylesheet" href="/static/css/comments.css">
-<link rel="stylesheet" href="/static/css/claude.css">
 </head>
 <body class="home">
 <header>
@@ -37,8 +37,6 @@ try { const t = localStorage.getItem("oc.theme") || "system";
   <span class="seg editor-only" id="layout" title="レイアウト">
     <button data-l="editor">エディタ</button><button data-l="both" class="on">両方</button><button data-l="pdf" id="layoutPdf">PDF</button><button id="layoutFmt" title="右のプレビューの形式（PDF・Word・Markdown・HTML）">▾</button>
   </span>
-  <button class="editor-only" id="claudeBtn" title="右に Claude Code のチャット欄を出す／隠す（Ctrl+Shift+L）">✳ Claude</button>
-  <button class="editor-only" id="codexBtn" title="右に Codex のチャット欄を出す／隠す"><img src="/claude-asset/codex-logo.svg" alt="">Codex</button>
 </header>
 
 <!-- メニュー -->
@@ -99,7 +97,6 @@ try { const t = localStorage.getItem("oc.theme") || "system";
   <div class="mi" data-act="layout:pdf">PDF だけ</div>
   <hr>
   <div class="mi" data-act="toggleSide">左のパネルを表示／隠す</div>
-  <div class="mi" data-act="claude">Claude Code のチャット欄<span class="k">Ctrl+Shift+L</span></div>
   <div class="mi" data-act="comments">コメントの一覧</div>
   <div class="mi" data-act="mdPreview">Markdown のプレビュー<span class="k">Ctrl+Shift+V</span></div>
   <hr>
@@ -143,7 +140,7 @@ try { const t = localStorage.getItem("oc.theme") || "system";
   <div class="mi" data-act="item:history">このファイルの履歴</div>
   <hr>
   <div class="mi" data-act="item:copyRel">相対パスをコピー<span class="k">原稿のフォルダから</span></div>
-  <div class="mi" data-act="item:copyData">data からのパスをコピー<span class="k">Claude Code に渡す</span></div>
+  <div class="mi" data-act="item:copyData">data からのパスをコピー<span class="k">AI エージェントに渡す</span></div>
   <div class="mi" data-act="item:copyAbs">パスをコピー<span class="k">絶対パス</span></div>
   <hr>
   <div class="mi" data-act="item:delete">削除</div>
@@ -160,7 +157,7 @@ try { const t = localStorage.getItem("oc.theme") || "system";
     <div class="row">
       <input id="newName" placeholder="新しいフォルダの名前" autocomplete="off">
       <button id="newBtn">フォルダを作る</button>
-      <button id="ghCloneBtn" title="GitHub のリポジトリ（招待されたものなど）をこのフォルダに取り込む">⤓ GitHub から取り込む<span id="ghInvBadge" class="badge warn" hidden></span></button>
+      <button id="ghCloneBtn" title="GitHub のリポジトリをこのフォルダに取り込む">⤓ GitHub から取り込む</button>
     </div>
     <div id="homeMsg" class="msgline"></div>
     <input id="q" placeholder="絞り込む（下の階層まで探す。フォルダ名・原稿名・主文書の名前）" autocomplete="off" style="width:100%;margin-bottom:12px">
@@ -212,7 +209,7 @@ try { const t = localStorage.getItem("oc.theme") || "system";
       <input type="file" id="cmtInput" accept=".pdf,application/pdf" hidden>
       <div class="cfoot">
         <div class="me">名前: <b id="cmtAuthor"></b><button class="ghost" id="cmtAuthorEdit">変更</button></div>
-        <button id="cAi" title="未解決のコメントを Claude Code に直してもらうための依頼文をコピーする">🤖 AI への依頼文をコピー</button>
+        <button id="cAi" title="未解決のコメントを AI エージェントに直してもらうための依頼文をコピーする">🤖 AI への依頼文をコピー</button>
       </div>
     </div>
   </aside>
@@ -280,43 +277,12 @@ try { const t = localStorage.getItem("oc.theme") || "system";
     <div id="viewer"><div id="pages"></div><div id="empty">コンパイル中…</div></div>
     <div id="altview"><div id="altbody"></div></div>
   </section>
-  <div class="vgrip" id="claudeGrip" title="ドラッグで幅を変える"></div>
-  <!-- 右のチャット欄（Claude Code と Codex。それぞれ VS Code の拡張と同じ並び）。中身は js/claude/、サーバ側は claude.py と codex.py -->
-  <section id="claude">
-    <div id="ccHead">
-      <div id="ccTabs"></div>
-      <button id="ccNewBtn" class="ccicon" title="New conversation (new tab)"></button>
-      <button id="ccHistoryBtn" class="ccicon" title="Past conversations" data-pop></button>
-      <button id="ccCloseBtn" class="ccicon" title="閉じる（Ctrl+Shift+L）"></button>
-    </div>
-    <div id="ccLog"></div>
-    <div id="ccDock">
-      <div id="ccPerm" hidden></div>
-      <div id="ccInput">
-        <div id="ccAttach" hidden></div>
-        <div class="ccta"><textarea id="ccText" rows="1" placeholder="Ctrl Esc to focus or unfocus Claude" spellcheck="false"></textarea>
-          <button id="ccMic" class="ccicon" title="Voice input"></button></div>
-        <div class="ccbar">
-          <button id="ccPlus" class="ccicon sq" title="Add" data-pop></button>
-          <button id="ccSlash" class="ccicon" title="Show command menu (/)" data-pop></button>
-          <span id="ccUsageHost" hidden><button id="ccUsage" class="ccicon"></button><span id="ccUsageTip"></span></span>
-          <button id="ccModelBtn" class="ccpill" title="Switch model" data-pop></button>
-          <button id="ccCtxBtn" class="ccpill ctx" hidden></button>
-          <span class="grow"></span>
-          <button id="ccModeBtn" class="ccmode" title="Mode (Shift+Tab to switch)" data-pop></button>
-          <button id="ccSend" class="ccsend" title="Send (Enter)"></button>
-        </div>
-      </div>
-    </div>
-    <input type="file" id="ccFileInput" multiple hidden>
-  </section>
 </main>
 
-<!-- Git の画面（ヘッダの ⎇ Git）。原稿（data のフォルダ）か本体のリポジトリ。中身は gitpage.mjs・githist.mjs、サーバ側は gitops.py・gitview.py -->
+<!-- Git の画面（ヘッダの ⎇ Git）。原稿（data のフォルダ）のリポジトリ。中身は gitpage.mjs・githist.mjs、サーバ側は gitops.py・gitview.py -->
 <section id="gitpage">
   <div id="gpTop">
     <button id="gpBack">← 戻る</button>
-    <span class="seg" id="gpMode" title="GitHub に上げるもの"><button data-m="data" class="on">原稿（data）</button><button data-m="tool">overleaf-compiler 本体</button></span>
     <span class="seg" id="gpView" title="見るもの"><button data-v="commit" class="on">変更とコミット</button><button data-v="hist">編集履歴</button></span>
     <span class="gp-grow"></span>
     <span id="gpSync" class="gp-sync"></span>
@@ -329,8 +295,7 @@ try { const t = localStorage.getItem("oc.theme") || "system";
     <span class="gp-f"><span class="lab">アカウント</span><select id="gpAccount" title="どの GitHub のアカウントで上げるか"></select>
       <button id="gpLogin" title="GitHub にログインする（デバイスコード）">GitHub にログイン</button>
       <button id="gpLogout" class="ghost" title="このアカウントとの連携をやめる">連携をやめる</button></span>
-    <span class="gp-f"><span class="lab" id="gpRepoLab">リポジトリ</span><button id="gpRepoBtn" title="上げる先のリポジトリを選ぶ・作る">選ぶ…</button><span id="gpVis" class="badge"></span>
-      <button id="gpCollab" title="このリポジトリを一緒に直す人を招待する・一覧を見る">👥 共同編集者</button></span>
+    <span class="gp-f"><span class="lab" id="gpRepoLab">リポジトリ</span><button id="gpRepoBtn" title="上げる先のリポジトリを選ぶ・作る">選ぶ…</button><span id="gpVis" class="badge"></span></span>
     <span class="gp-f"><span class="lab">ブランチ</span><select id="gpBranch" title="ブランチ"></select>
       <button id="gpNewBranch" title="今の状態から新しいブランチを作る">＋</button></span>
   </div>
@@ -349,11 +314,6 @@ try { const t = localStorage.getItem("oc.theme") || "system";
       <div id="gpFiles"></div>
       <div class="gp-commit">
         <textarea id="gpMsg" rows="6" placeholder="コミットメッセージ（1行目に短い要約、空行のあとに箇条書き）" spellcheck="false"></textarea>
-        <div class="gp-row">
-          <span class="gp-lab">作成に使う</span><select id="gpEngine" title="コミットメッセージを書かせる相手">
-            <option value="claude">Claude Code</option><option value="codex">Codex</option><option value="copilot">GitHub Copilot</option></select>
-          <button id="gpGen" title="選んだファイルの変更から、コミットメッセージを書かせる">✨ コミットメッセージを自動で作成</button>
-        </div>
         <div class="gp-row"><button id="gpCommit" class="primary">コミット</button></div>
         <div class="gp-row"><button id="gpPush" title="まだ送っていないコミットを GitHub へ送る">⤒ push</button>
           <button id="gpUndo" title="直前のコミットを取り消す（送っていなければ無かったことに、送ってあれば打ち消すコミットを作る）">↶ コミットを取り消す</button></div>

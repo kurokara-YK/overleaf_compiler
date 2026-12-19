@@ -23,7 +23,7 @@ class WelcomePage(QWizardPage):
         lay = QVBoxLayout(self)
         lay.addWidget(title("overleaf-compiler セットアップ"))
         lay.addWidget(body("Overleaf からダウンロードした LaTeX の原稿を、このパソコンで Overleaf と同じ画面のまま\n"
-                           "直して組めるようにします。右には Claude Code のチャット欄もあります。"))
+                           "直して組めるようにします。"))
         lay.addSpacing(16)
         lay.addWidget(body("このセットアップですること", "Section"))
         lay.addWidget(card(body(
@@ -65,10 +65,6 @@ class CheckPage(QWizardPage):
         self.box.addLayout(status_row("Python", True, s["python"]))
         self.box.addLayout(status_row("TeX Live", bool(s["latexmk"]), s["latexmk"] or "入っていない（次の画面で入れる。1.5 GB・10〜30 分）"))
         self.box.addLayout(status_row("pandoc", bool(s["pandoc"]), s["pandoc"] or "入っていない（Word・Markdown・HTML への書き出しに使う）"))
-        self.box.addLayout(status_row("Claude Code", True if s["claude"] else None,
-                                      s["claude"] or "無くてもよい。右のチャット欄を使うときは Claude Code か VS Code の拡張を入れる"))
-        self.box.addLayout(status_row("Codex", True if s["codex"] else None,
-                                      s["codex"] or "無くてもよい。右のチャット欄で Codex を使うときは Codex CLI か VS Code の Codex 拡張を入れる"))
         self.box.addLayout(status_row("コマンド", s["command"], "overleaf-compiler を使える" if s["command"] else "まだ（次の画面で作る）"))
         self.box.addLayout(status_row("アプリの一覧", s["launcher"], "登録済み" if s["launcher"] else "まだ（次の画面で登録する）"))
         missing = not s["latexmk"] or not s["pandoc"]

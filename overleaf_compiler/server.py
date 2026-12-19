@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import json
-import os
 import mimetypes
 import signal
 import threading
@@ -18,12 +17,13 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from . import sync
 from .app import App
-from . import claude, launcher
+from . import launcher
 from . import ghauth, gitops, gitview, pandoc
-from .claude import ClaudeError
+from .install import REPO
 from .project import ProjectError
 
 STATIC = Path(__file__).parent / "static"
+SHARE = REPO / "share"   # アプリのアイコン（タブ・アプリのウィンドウ・タスクバーに出す）
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("text/markdown", ".md")
@@ -53,7 +53,7 @@ def make_handler(app: App):
         def _api(self, fn, arg=None):
             try:
                 self._json(fn(arg))
-            except (sync.SyncError, ProjectError, ClaudeError, gitops.GitError, ghauth.GhError) as e:
+            except (sync.SyncError, ProjectError, gitops.GitError, ghauth.GhError) as e:
                 self._json({"error": str(e)}, HTTPStatus.CONFLICT)
             except (KeyError, ValueError) as e:
                 self._json({"error": f"不正な要求: {e}"}, HTTPStatus.BAD_REQUEST)
@@ -130,17 +130,11 @@ def make_handler(app: App):
                    "/api/comments": "comments_list", "/api/preview": "preview", "/api/fonts": "font_settings"}
             if u.path in per:
                 return self._api(lambda arg: getattr(app.project(q), per[u.path])(arg), q)
-            # 右のチャット欄。?c= のタブの会話（chats.py）。新しい出来事が出るまで待って返す
-            if u.path == "/api/chat/events":
-                return self._api(lambda _: app.project(q).chats.get(q.get("c")).wait_events(q))
-            if u.path == "/api/chat/sessions":
-                return self._api(lambda _: app.project(q).chats.get(q.get("c")).sessions())
-            if u.path == "/api/chat/tabs":
-                return self._api(lambda _: app.project(q).chats.list())
-            if u.path.startswith("/claude-asset/"):   # チャット欄のアイコン。VS Code の拡張に入っているものを使う（同梱しない）
-                f = claude.asset(u.path[len("/claude-asset/"):])
-                if f:
-                    return self._send(200, f.read_bytes(), "image/svg+xml", cache=True)
+            if u.path in ("/favicon.svg", "/favicon.ico"):
+                ext = u.path.rsplit(".", 1)[1]
+                f = SHARE / f"overleaf-compiler.{ext}"
+                if f.is_file():
+                    return self._send(200, f.read_bytes(), "image/svg+xml" if ext == "svg" else "image/x-icon", cache=True)
                 return self._send(404, b"not found", "text/plain")
             if u.path.startswith("/static/"):
                 f = (STATIC / u.path[len("/static/"):]).resolve()
@@ -194,19 +188,6 @@ def make_handler(app: App):
                    "/api/history_label": "history_label", "/api/copy": "copy_project", "/api/fonts": "set_fonts"}
             if u.path in per:
                 return self._api(lambda arg: getattr(app.project(q), per[u.path])(arg), body)
-            # 右のチャット欄。/api/chat/<名前>?c=<タブ> をそのタブの会話の同じ名前のメソッドへ
-            if u.path in ("/api/chat/new", "/api/chat/close"):
-                return self._api(lambda arg: getattr(app.project(q).chats, u.path[len("/api/chat/"):])(arg), body)
-            chat = {"send", "stop", "reset", "start", "set", "permission", "control", "resume", "rewind", "terminal",
-                    "compact", "fork", "account"}
-            name = u.path[len("/api/chat/"):]
-            if u.path.startswith("/api/chat/") and name in chat:
-                def call(arg):
-                    fn = getattr(app.project(q).chats.get(q.get("c")), name, None)
-                    if fn is None:
-                        raise ClaudeError(f"この会話では {name} は使えない")
-                    return fn(arg)
-                return self._api(call, body)
             self._send(404, b"not found", "text/plain")
 
     return Handler

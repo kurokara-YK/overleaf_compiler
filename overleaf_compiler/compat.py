@@ -332,36 +332,6 @@ def extract_one(url: str, suffix: str, dest: Path) -> None:
 
 
 # ---- 端末・通知 ----
-def open_terminal(cmd: list[str], cwd: Path | str | None = None) -> bool:
-    """新しい端末の窓で cmd を動かす。Windows は Windows Terminal（無ければ新しいコンソール）。"""
-    if WINDOWS:
-        try:
-            if wt := shutil.which("wt"):
-                subprocess.Popen([wt, "-w", "new", *(["-d", str(cwd)] if cwd else []), *cmd])
-            else:
-                subprocess.Popen(cmd, cwd=cwd, creationflags=subprocess.CREATE_NEW_CONSOLE)
-            return True
-        except OSError:
-            return False
-    # 端末（cmd を中で動かす書き方）。Ubuntu 26.04 では標準の端末が Ptyxis になる見込み。上から順に、動いたものを使う
-    terminals = [("x-terminal-emulator", ["-e"]), ("ptyxis", ["--new-window", "--"]), ("gnome-terminal", ["--"]),
-                 ("kgx", ["--"]), ("konsole", ["-e"]), ("xfce4-terminal", ["-x"]), ("xterm", ["-e"])]
-    for term, flag in terminals:
-        if not shutil.which(term):
-            continue
-        try:
-            p = subprocess.Popen([term, *flag, *cmd], cwd=cwd, start_new_session=True,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if p.wait(timeout=2) != 0:
-                continue
-        except subprocess.TimeoutExpired:
-            pass
-        except OSError:
-            continue
-        return True
-    return False
-
-
 def notify_error(msg: str) -> None:
     """端末が無い（アプリの一覧から開いた）ときに、エラーを画面に出す。"""
     if WINDOWS:

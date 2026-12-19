@@ -215,7 +215,6 @@ body.git #menubar, body.git .editor-only { display: none !important; }
 /* Git の画面：上げる先（原稿のフォルダ・アカウント・リポジトリ・ブランチ）と、Git で管理する案内 */
 #gpMode button { font-size: 12.5px; }
 #gpTarget { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
-#gitpage[data-mode="tool"] .data-only { display: none !important; }
 .gp-f { display: inline-flex; align-items: center; gap: 6px; }
 .gp-f .lab { font-size: 12px; color: var(--muted); }
 .gp-f select { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--deep); color: var(--fg); max-width: 280px; }
@@ -228,15 +227,14 @@ body.git #menubar, body.git .editor-only { display: none !important; }
 .gp-login .code { font: 700 30px/1.2 "Ubuntu Mono", monospace; letter-spacing: 4px; color: var(--bright); text-align: center;
   padding: 10px; border-radius: 8px; background: var(--deep); user-select: all; }
 .gp-path { margin: 8px 0; font-size: 13px; } .gp-path a { color: var(--link); cursor: pointer; }
+/* 小窓の中の一覧と表（Git の画面の送り先選び・push の確認などで使う） */
+.ccrw { display: flex; flex-direction: column; gap: 2px; max-height: 55vh; overflow-y: auto; }
+.ccrw .it { padding: 7px 10px; border-radius: 5px; cursor: pointer; } .ccrw .it:hover { background: var(--hover); }
+.ccrw .it .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccrw .dim { color: var(--muted); font-size: 12px; }
+table.ccdata { border-collapse: collapse; width: 100%; font-size: 12.5px; } table.ccdata td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; word-break: break-word; }
+table.ccdata td:first-child { color: var(--muted); white-space: nowrap; width: 1%; }
 .ccrw .it.on { background: var(--accent); color: #fff; } .ccrw .it.on .dim { color: #e0e3ff; }
-
-/* Git の画面：リポジトリの設定（名前・公開範囲・ブランチ・削除） */
-.ccrw .it .gear { float: right; font-size: 11.5px; padding: 1px 8px; }
-.gp-set h4 { margin: 14px 0 6px; font-size: 13px; color: var(--bright); } .gp-set h4:first-of-type { margin-top: 4px; }
-.gp-set .gp-row { gap: 8px; padding: 3px 0; } .gp-set .gp-row > button { flex: none; font-size: 12.5px; padding: 2px 10px; }
-.gp-branches { max-height: 30vh; overflow: auto; }
-.gp-danger { margin-top: 16px; padding: 10px 12px; border: 1px solid var(--err); border-radius: 8px; }
-.gp-danger h4 { color: var(--err) !important; margin-top: 0 !important; }
 
 /* Git の画面：上げる先のリポジトリ（選ぶ／新しく作るを分ける） */
 .gpr-tabs { display: flex; margin-bottom: 12px; } .gpr-tabs button { flex: 1; font-size: 13px; padding: 6px 10px; }
@@ -301,7 +299,7 @@ body.git #menubar, body.git .editor-only { display: none !important; }
 .ghx-it mark { background: rgba(242, 63, 67, .3); color: inherit; border-bottom: 2px solid #e5252a; }
 .gp-op { display: none; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 6px; font-size: 12.5px; }
 .gp-op .gp-row { margin-top: 6px; } .gp-op .kbd { word-break: break-all; }
-.gp-row:has(> #gpGen) { flex-wrap: wrap; } #gpGen { flex: 1 1 100%; order: -1; } .gp-file .kU { color: var(--err); }
+.gp-file .kU { color: var(--err); }
 .gp-lab { font-size: 12px; color: var(--muted); }
 .ghpage .ghnum { color: #e5252a; font: 700 9px/12px sans-serif; background: none; }
 .ghx-it .no { font-weight: 700; color: #ff8a8d; }
@@ -310,11 +308,5 @@ body.git #menubar, body.git .editor-only { display: none !important; }
 #pageFit { cursor: pointer; white-space: nowrap; } #pageFit:hover { text-decoration: underline; }
 #pageFit.ok { color: var(--ok); } #pageFit.warn { color: var(--warn); } #pageFit.err { color: var(--err); font-weight: 600; }
 /* 共同編集者・GitHub から取り込む */
-.gp-collab h4, .gi h4 { margin: 14px 0 6px; font-size: 13px; color: var(--bright); }
-.gc-list { max-height: 26vh; overflow: auto; }
-.gc-it { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
-.gc-it img { width: 22px; height: 22px; border-radius: 50%; flex: none; }
-.gc-it button { flex: none; font-size: 12px; padding: 2px 10px; }
-.gc-found .gc-it.pick { cursor: pointer; } .gc-found .gc-it.pick:hover { background: var(--hover); }
-.gp-collab .gp-row select, .gi .gp-row select { flex: none; }
-#ghInvBadge { margin-left: 6px; }
+.gi h4 { margin: 14px 0 6px; font-size: 13px; color: var(--bright); }
+.gi .gp-row select { flex: none; }

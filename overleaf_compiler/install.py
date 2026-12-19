@@ -102,8 +102,6 @@ def _command_ok() -> bool:
 
 def status() -> dict:
     """セットアップ画面・設定画面に出す、導入の状態。"""
-    from .claude import find_claude
-    from .codex import find_codex
     from .ghauth import find_gh
     tl = latexmk()
     return {
@@ -112,8 +110,6 @@ def status() -> dict:
         "texlive_user": str(tl_bin().parent.parent) if tl_bin() else None,
         "pandoc": pandoc(),
         "gh": find_gh(),
-        "claude": find_claude(),
-        "codex": find_codex(),
         "installed": compat.INSTALLED,   # インストーラで入れたもの（コマンドと一覧への登録はインストーラが済ませている）
         "command": compat.INSTALLED or _command_ok(),
         "launcher": compat.INSTALLED or desktop_entry().exists(),

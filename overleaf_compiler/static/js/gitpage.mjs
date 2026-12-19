@@ -1,13 +1,12 @@
 // Git の画面（ヘッダの ⎇ Git）。サーバ側は gitops.py（Git）と ghauth.py（GitHub との連携）。
-//   原稿（既定）：data の中のフォルダを、選んだ GitHub のアカウント・リポジトリ・ブランチへ上げる
-//   本体　　　　：overleaf-compiler 自身のリポジトリ
+//   data の中のフォルダを、選んだ GitHub のアカウント・リポジトリ・ブランチへ上げる
 // GitHub へは、デバイスコードでログインする（gh が覚えるので、アプリを閉じても連携は続く。「連携をやめる」で外す）
 import { $, api, post, enc, escapeHtml, modal, ask, confirmBox, closeBtn, showToast, store, ago } from "./util.mjs";
 import { info } from "./state.mjs";
 import { showHist } from "./githist.mjs";
 
 let prev = null;                // Git の画面を開く前の画面（home / editing）
-let mode = store.get("oc.gitMode", "data");
+const mode = "data";   // 原稿（data の中のフォルダ）のリポジトリだけを扱う
 let view = store.get("oc.gitView", "commit");   // commit（変更とコミット）か hist（編集履歴）
 let dir = "";                   // 原稿のフォルダ（data からの相対パス）
 let st = null;                  // /api/git/status
@@ -24,17 +23,14 @@ const gpost = (name, body = {}) => post(`/api/git/${name}`, { ...P(), ...body })
 const openDir = () => info && info.rel ? info.rel.split("/").slice(0, -1).join("/") : "";
 
 export async function openGit(opts = {}) {
-  if (opts.mode) mode = opts.mode;
   if (opts.dir != null) dir = opts.dir;
   if (!dir) dir = openDir() || store.get("oc.gitDir", "");
   if (document.body.className !== "git") { prev = document.body.className; document.body.className = "git"; }
-  setMode(mode);
-  engines();
+  reset();
 }
 function closeGit() { document.body.className = prev || "home"; prev = null; }
 $("gitBtn").onclick = () => document.body.className === "git" ? closeGit() : openGit();
 $("gpBack").onclick = closeGit;
-$("gpMode").onclick = (e) => { const b = e.target.closest("button[data-m]"); if (b) setMode(b.dataset.m); };
 $("gpView").onclick = (e) => { const b = e.target.closest("button[data-v]"); if (b) { setView(b.dataset.v); refresh(); } };
 function setView(v) {
   view = v; store.set("oc.gitView", v);
@@ -42,10 +38,8 @@ function setView(v) {
   $("gitpage").dataset.view = v;
 }
 setView(view);
-function setMode(m) {
-  mode = m; store.set("oc.gitMode", m);
-  for (const b of $("gpMode").querySelectorAll("button")) b.classList.toggle("on", b.dataset.m === m);
-  $("gitpage").dataset.mode = m;
+function reset() {
+  $("gitpage").dataset.mode = mode;
   sel = null; unchecked.clear(); $("gpDiff").textContent = ""; $("gpDiffHead").textContent = "ファイルを選ぶと、変更（足した行は緑、消した行は赤）が出る";
   refresh();
 }
@@ -58,16 +52,15 @@ const busy = async (btn, label, fn) => {
 
 // ---- 状態 ----
 async function refresh(r) {
-  if (mode === "data") await renderFolders();
-  if (mode === "data" && !dir) { showSetup(false); st = null; await renderTarget(); line("GitHub に上げるフォルダを「選ぶ…」で選ぶ"); hist(false); return; }
+  await renderFolders();
+  if (!dir) { showSetup(false); st = null; await renderTarget(); line("GitHub に上げるフォルダを「選ぶ…」で選ぶ"); hist(false); return; }
   try { st = r || await gget("status"); } catch (e) { line(e.message, "err"); return; }
-  if (mode === "data") store.set("oc.gitDir", dir);
+  store.set("oc.gitDir", dir);
   hist(st.is_repo !== false);
-  if (mode === "data" && !st.is_repo) { showSetup(true); await renderTarget(); return; }
+  if (!st.is_repo) { showSetup(true); await renderTarget(); return; }
   showSetup(false);
-  const sync = (st.upstream ? `${st.upstream} より ${st.ahead ? `↑${st.ahead}（まだ送っていない）` : ""}${st.behind && mode === "data" ? ` ↓${st.behind}（取り込める）` : ""}${!st.ahead && !(st.behind && mode === "data") ? "同じ" : ""}`
-    : st.remote_url ? `まだ送っていない（${st.ahead} 件）` : mode === "data" ? "送り先が決まっていない" : "送り先（自分の GitHub）が決まっていない")
-    + (mode === "tool" && st.updates ? `・元のリポジトリに新しい版 ${st.updates} 件` : "");
+  const sync = st.upstream ? `${st.upstream} より ${st.ahead ? `↑${st.ahead}（まだ送っていない）` : ""}${st.behind ? ` ↓${st.behind}（取り込める）` : ""}${!st.ahead && !st.behind ? "同じ" : ""}`
+    : st.remote_url ? `まだ送っていない（${st.ahead} 件）` : "送り先が決まっていない";
   $("gpSync").textContent = sync;
   $("gpSync").title = st.remote_url || "";
   $("gpPush").textContent = `⤒ push${st.ahead ? `（${st.ahead} 件）` : ""}`;
@@ -76,9 +69,6 @@ async function refresh(r) {
     : `直前のコミット「${st.last}」と git add を取り消し、変更を一覧に戻す（ファイルの中身はそのまま）`;
   renderOp();
   await renderTarget();
-  $("gpPull").textContent = mode === "tool" ? "⤓ 最新版に更新" : "⤓ 最新を取り込む";
-  $("gpPull").title = mode === "tool" ? `元のリポジトリ（${st.origin_url || "origin"}）の新しい版を取り込む` : "GitHub の新しいコミットを取り込む（fast-forward のみ）";
-  $("gpRepoLab").textContent = mode === "tool" ? "自分のリポジトリ" : "リポジトリ";
   renderFiles();
   await renderBranches();
   if (sel && !st.files.some((f) => f.path === sel)) { sel = null; $("gpDiff").textContent = ""; }
@@ -141,7 +131,6 @@ async function renderTarget() {
   $("gpRepoBtn").textContent = st?.remote ? `${st.remote} ▾` : "選ぶ…";
   $("gpVis").textContent = st?.remote ? (st.private ? "非公開" : "公開") : "";
   $("gpVis").className = "badge" + (st?.remote && !st.private ? " warn" : "");
-  $("gpCollab").style.display = st?.remote ? "" : "none";
 }
 $("gpAccount").onchange = () => { if (st?.remote) connect({ account: $("gpAccount").value, repo: st.remote, branch: st.target, private: st.private }); };
 $("gpLogin").onclick = async () => {
@@ -197,8 +186,7 @@ let repoTab = "pick";
 $("gpRepoBtn").onclick = async () => {
   const user = $("gpAccount").value;
   if (!user) return line("先に GitHub にログインする", "err");
-  const base = mode === "tool" ? "overleaf_compiler"
-    : dir.split("/").pop().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "latex-paper";
+  const base = dir.split("/").pop().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "latex-paper";
   const p = modal("上げる先のリポジトリ", `<div class="seg gpr-tabs" id="gprTabs">
         <button data-t="pick">もうあるリポジトリから選ぶ</button><button data-t="new">新しく作る</button></div>
       <div id="gprPick">
@@ -233,8 +221,7 @@ $("gpRepoBtn").onclick = async () => {
     const q = $("gprQ").value.toLowerCase();
     $("gprList").innerHTML = repos.filter((r) => r.full_name.toLowerCase().includes(q)).map((r) => `<div class="it${r.full_name === st?.remote ? " now" : ""}" data-n="${escapeHtml(r.full_name)}">
         <div class="l">${escapeHtml(r.full_name)} <span class="badge${r.private ? "" : " warn"}">${r.private ? "非公開" : "公開"}</span>
-          ${r.full_name === st?.remote ? '<span class="badge">今の送り先</span>' : ""}
-          <button class="gear" data-set="${escapeHtml(r.full_name)}" title="設定（名前・公開範囲・ブランチ・削除）">⚙ 設定</button></div>
+          ${r.full_name === st?.remote ? '<span class="badge">今の送り先</span>' : ""}</div>
         <div class="dim">${escapeHtml(r.description || "")} ${r.updated_at ? "・" + ago(Date.parse(r.updated_at) / 1000) : ""}</div></div>`).join("") || '<div class="dim">リポジトリが無い</div>';
   };
   const close = () => document.querySelector("#mFoot button").click();
@@ -242,10 +229,8 @@ $("gpRepoBtn").onclick = async () => {
   api(`/api/gh/owners?user=${enc(user)}`).then((r) => { $("gprOwner").innerHTML = r.owners.map((o) => `<option>${escapeHtml(o)}</option>`).join(""); }).catch(() => {
     $("gprOwner").innerHTML = `<option>${escapeHtml(user)}</option>`; });
   $("gprQ").oninput = draw;
-  let settings = null, create = null;
+  let create = null;
   $("gprList").onclick = (e) => {
-    const g = e.target.closest(".gear");
-    if (g) { settings = g.dataset.set; close(); return; }
     const it = e.target.closest(".it"); if (it) { chosen = repos.find((r) => r.full_name === it.dataset.n); close(); }
   };
   $("gprCreate").onclick = () => {
@@ -255,7 +240,6 @@ $("gpRepoBtn").onclick = async () => {
     close();
   };
   await p;
-  if (settings) { await repoSettings(user, settings); return $("gpRepoBtn").click(); }   // 設定を閉じたら一覧へ戻る
   if (create) {   // 窓を閉じてから作る（公開なら、もう一度確かめる）
     const full = `${create.owner}/${create.name}`;
     if (!create.private && !(await confirmBox("公開リポジトリを作る", `<b>${escapeHtml(full)}</b> を<b>公開</b>で作る。中身は誰でも見られるようになる。作る？`, "公開で作る", true))) return;
@@ -276,7 +260,7 @@ $("gpRepoBtn").onclick = async () => {
 async function renderBranches() {
   let local = [], current = "";
   try { const b = await gget("branches"); local = b.local; current = b.current; } catch {}
-  const target = mode === "data" ? (st?.target || current) : current;
+  const target = st?.target || current;
   const names = [...new Set([target, ...local].filter(Boolean))];
   $("gpBranch").innerHTML = names.map((n) => `<option ${n === target ? "selected" : ""}>${escapeHtml(n)}</option>`).join("");
 }
@@ -296,7 +280,6 @@ $("gpFetch").onclick = () => busy($("gpFetch"), "確認中…", async () => {
 $("gpPull").onclick = () => busy($("gpPull"), "取り込み中…", async () => {
   try {
     const r = await gpost("pull"); await refresh(r); line(r.message, "ok");
-    if (mode === "tool") showToast("最新版にした。新しいコードを使うには、アプリを閉じて開き直す", "ok", 7000);
   } catch (e) { line(e.message, "err"); }
 });
 
@@ -305,14 +288,13 @@ const KIND = { M: "変更", A: "追加", D: "削除", R: "名前の変更", "?":
 function renderFiles() {
   const files = st.files;
   $("gpCount").textContent = files.length ? `${files.length} 件` : "";
-  $("gpFiles").innerHTML = files.map((f, i) => `<div class="gp-file${f.path === sel ? " sel" : ""}${f.forbidden ? " no" : ""}" data-i="${i}"
-      title="${escapeHtml(f.forbidden ? "原稿（data/ の下）なので本体には入れられない" : f.path)}">
-      <input type="checkbox" ${f.forbidden ? "disabled" : unchecked.has(f.path) ? "" : "checked"}>
+  $("gpFiles").innerHTML = files.map((f, i) => `<div class="gp-file${f.path === sel ? " sel" : ""}" data-i="${i}" title="${escapeHtml(f.path)}">
+      <input type="checkbox" ${unchecked.has(f.path) ? "" : "checked"}>
       <span class="k k${escapeHtml(f.kind === "?" ? "N" : f.kind)}">${f.kind === "?" ? "U" : f.kind}</span>
       <span class="n">${escapeHtml(f.path.split("/").pop())}</span><span class="d">${escapeHtml(f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "")}</span>
     </div>`).join("") || '<div class="empty">変更は無い</div>';
 }
-const chosen = () => st.files.filter((f) => !f.forbidden && !unchecked.has(f.path)).map((f) => f.path);
+const chosen = () => st.files.filter((f) => !unchecked.has(f.path)).map((f) => f.path);
 $("gpFiles").onclick = async (e) => {
   const row = e.target.closest(".gp-file"); if (!row) return;
   const f = st.files[+row.dataset.i];
@@ -336,28 +318,11 @@ $("gpAll").onchange = () => {
   renderFiles();
 };
 
-// ---- コミットメッセージの自動作成 ----
-async function engines() {
-  try {
-    const r = await api("/api/git/engines");
-    for (const o of $("gpEngine").options) { o.disabled = !r[o.value]; o.textContent = o.textContent.replace(/（入っていない）$/, "") + (r[o.value] ? "" : "（入っていない）"); }
-    const saved = store.get("oc.gitEngine", "claude");
-    $("gpEngine").value = r[saved] ? saved : r.claude ? "claude" : r.codex ? "codex" : saved;
-  } catch {}
-}
-$("gpEngine").onchange = () => store.set("oc.gitEngine", $("gpEngine").value);
-$("gpGen").onclick = () => busy($("gpGen"), "✨ 作成中…", async () => {
-  const paths = chosen();
-  if (!paths.length) return line("入れるファイルを選ぶ", "err");
-  try { $("gpMsg").value = (await gpost("generate", { engine: $("gpEngine").value, paths })).message; line("コミットメッセージを作成した。直してからコミットできる", "ok"); }
-  catch (e) { line(e.message, "err"); }
-});
-
 // ---- コミット・push ----
 async function doCommit() {
   const paths = chosen(), message = $("gpMsg").value.trim();
   if (!paths.length) { line("入れるファイルを選ぶ", "err"); return false; }
-  if (!message) { line("コミットメッセージを書く（✨ で自動でも作成できる）", "err"); return false; }
+  if (!message) { line("コミットメッセージを書く", "err"); return false; }
   let r = await gpost("commit", { paths, message });
   if (r.private) {   // 公開リポジトリに、個人名などが入りそう
     const html = `<div class="kbd" style="margin-bottom:8px">公開リポジトリに入る変更に、調べる言葉かメールアドレスが入っている。</div>
@@ -377,7 +342,7 @@ async function doCommit() {
   return true;
 }
 async function doPush() {
-  if (!st.remote_url) { line(mode === "tool" ? "先に送り先（自分の GitHub のリポジトリ）を選ぶ" : "先にリポジトリ（送り先）を選ぶ", "err"); return; }
+  if (!st.remote_url) { line("先にリポジトリ（送り先）を選ぶ", "err"); return; }
   const o = await gget("outgoing", { branch: $("gpBranch").value || "" });
   if (!o.commits.length) { line("送るコミットは無い", "ok"); return; }
   const vis = o.private ? "非公開" : "公開";
@@ -406,126 +371,6 @@ $("gpPrivate").onclick = async () => {
   try { await post("/api/git/private", { words: $("gpWords").value, allow: $("gpAllow").value }); line("調べる言葉を保存した", "ok"); }
   catch (e) { line(e.message, "err"); }
 };
-
-// ---- リポジトリの設定（名前・公開範囲・既定のブランチ・ブランチ・削除）----
-// 小さな窓は1つずつしか出せないので、ボタンを押したら設定の窓を閉じ、確かめてから設定の窓を開き直す
-async function repoSettings(user, full) {
-  while (full) {
-    let info;
-    try { info = await api(`/api/gh/repo?user=${enc(user)}&repo=${enc(full)}`); } catch (e) { line(e.message, "err"); return; }
-    let act = null;
-    const admin = info.can_admin;
-    const p = modal(`${full} の設定`, `<div class="gp-set">
-      ${admin ? "" : '<div class="kbd" style="color:var(--warn)">このアカウントには、このリポジトリの管理の権限が無い（変えられない）</div>'}
-      <h4>名前</h4><div class="gp-row"><code>${escapeHtml(full)}</code><span class="gp-grow"></span><button data-act="rename">名前を変える</button></div>
-      <h4>公開範囲</h4><div class="gp-row"><span class="badge${info.private ? "" : " warn"}">${info.private ? "非公開" : "公開"}</span>
-        <span class="gp-grow"></span><button data-act="vis">${info.private ? "公開にする" : "非公開にする"}</button></div>
-      <h4>共同編集者</h4><div class="gp-row"><span class="kbd">一緒に直す人を GitHub のユーザー名で招待する</span><span class="gp-grow"></span>
-        <button data-act="collab" class="primary">👥 共同編集者…</button></div>
-      <h4>ブランチ</h4><div class="gp-branches">${info.branches.map((b) => `<div class="gp-row"><span>${escapeHtml(b)}</span>
-          ${b === info.default_branch ? '<span class="badge">既定</span>' : ""}<span class="gp-grow"></span>
-          ${b === info.default_branch ? "" : `<button data-act="default" data-b="${escapeHtml(b)}">既定にする</button>`}
-          <button data-act="brename" data-b="${escapeHtml(b)}">名前を変える</button>
-          ${b === info.default_branch ? "" : `<button data-act="bdel" data-b="${escapeHtml(b)}" class="danger">削除</button>`}</div>`).join("")
-          || '<div class="kbd">まだブランチが無い（最初の push で作られる）</div>'}</div>
-        <div class="gp-row"><span class="gp-grow"></span><button data-act="bnew"${info.branches.length ? "" : " disabled"}>＋ 新しいブランチ</button></div>
-      <div class="gp-danger"><h4>危険な操作</h4><div class="gp-row"><div><b>このリポジトリを削除</b><div class="kbd">一度消すと元に戻せない。慎重に</div></div>
-        <span class="gp-grow"></span><button data-act="delete" class="danger">このリポジトリを削除</button></div></div></div>`,
-      [{ label: "閉じる", value: null }]);
-    if (!admin) $("mBody").querySelectorAll("button[data-act]:not([data-act=collab])").forEach((b) => { b.disabled = true; });
-    $("mBody").onclick = (e) => {
-      const b = e.target.closest("button[data-act]");
-      if (b && !b.disabled) { act = { k: b.dataset.act, b: b.dataset.b }; document.querySelector("#mFoot button").click(); }
-    };
-    await p;
-    $("mBody").onclick = null;
-    if (!act) return;
-    try { full = await repoAct(user, full, info, act); }
-    catch (e) { showToast(escapeHtml(e.message), "err", 7000); }
-  }
-}
-const isMine = (full) => st?.remote === full;   // 今のフォルダ（本体）の送り先か
-async function repoAct(user, full, info, { k, b }) {
-  const owner = full.split("/")[0], name = full.split("/")[1];
-  if (k === "collab") { await collabDialog(user, full, info.can_admin); return full; }
-  if (k === "rename") {
-    const nn = await ask("リポジトリの名前を変える", "新しい名前（英数字と - _ .）。古い URL からも、しばらくは GitHub が案内してくれる", name);
-    if (!nn || nn === name) return full;
-    const r = await post("/api/gh/update", { user, repo: full, name: nn });
-    if (isMine(full)) await connect({ account: user, repo: r.full_name, branch: st.target, private: st.private });
-    showToast(`${escapeHtml(r.full_name)} に名前を変えた`, "ok", 4000);
-    return r.full_name;
-  }
-  if (k === "vis") {
-    const toPublic = info.private;
-    const ok = toPublic
-      ? await typedConfirm("公開にする", `<b>${escapeHtml(full)}</b> を<b>公開</b>にすると、誰でも中身（原稿・履歴）を見られるようになる。`, full, "公開にする")
-      : await confirmBox("非公開にする", `<b>${escapeHtml(full)}</b> を非公開にする？`, "非公開にする");
-    if (!ok) return full;
-    await post("/api/gh/update", { user, repo: full, private: !toPublic });
-    if (isMine(full)) await connect({ account: user, repo: full, branch: st.target, private: !toPublic });
-    showToast(toPublic ? "公開にした" : "非公開にした", "ok", 4000);
-    return full;
-  }
-  if (k === "default") {
-    if (!(await confirmBox("既定のブランチ", `既定のブランチを <b>${escapeHtml(b)}</b> にする？`, "既定にする"))) return full;
-    await post("/api/gh/update", { user, repo: full, default_branch: b });
-    return full;
-  }
-  if (k === "brename") {
-    const nn = await ask("ブランチの名前を変える", `「${escapeHtml(b)}」の新しい名前（英数字と - _ . /）`, b);
-    if (!nn || nn === b) return full;
-    await post("/api/gh/branch_rename", { user, repo: full, branch: b, name: nn });
-    if (isMine(full) && st.target === b) await connect({ account: user, repo: full, branch: nn, private: st.private });
-    return full;
-  }
-  if (k === "bnew") {
-    const nn = await ask("新しいブランチ", `名前（英数字と - _ . /）。既定のブランチ「${escapeHtml(info.default_branch)}」から作る`, "");
-    if (!nn) return full;
-    await post("/api/gh/branch_create", { user, repo: full, name: nn, from: info.default_branch });
-    return full;
-  }
-  if (k === "bdel") {
-    if (!(await confirmBox("ブランチを削除", `GitHub のブランチ <b>${escapeHtml(b)}</b> を削除する？<br><span class="kbd">そのブランチだけにあるコミットは見えなくなる</span>`, "削除する", true))) return full;
-    await post("/api/gh/branch_delete", { user, repo: full, branch: b });
-    return full;
-  }
-  if (k === "delete") {   // GitHub と同じく、2段階で確かめる
-    const step1 = await modal("このリポジトリを削除", `<div class="gp-danger"><b>${escapeHtml(full)}</b> を削除しようとしている。<br><br>
-        この操作は<b>取り消せない</b>。リポジトリの中身・履歴・Issue・設定がすべて完全に消える。<br>
-        ほかの人と使っているリポジトリなら、その人たちも使えなくなる。</div>`,
-      [{ label: "やめる", value: false }, { label: "このリポジトリを削除したい", value: true, cls: "danger" }]);
-    if (!step1) return full;
-    if (!(await typedConfirm("削除の確認", "確認のため、下の欄にリポジトリの名前を入れる。", full, "このリポジトリを削除する"))) return full;
-    const del = () => post("/api/gh/delete", { user, repo: full, confirm: full });
-    try { await del(); }
-    catch (e) {
-      if (!String(e.message).includes("NEED_DELETE_SCOPE")) throw e;
-      // 削除には、GitHub の決まりで特別な権限（delete_repo）が要る。もう一度だけ許可してもらう
-      const ok = await deviceFlow("/api/gh/refresh", { user, scopes: "delete_repo" }, "削除の権限を許可する",
-        "リポジトリの削除には、GitHub の決まりで「削除の権限」が別に要る。もう一度コードを入れて許可すると、削除できるようになる。");
-      if (!ok) return full;
-      await del();
-    }
-    if (isMine(full)) await refresh(await gpost("disconnect"));
-    showToast(`${escapeHtml(full)} を削除した`, "ok", 5000);
-    return null;
-  }
-  return full;
-}
-// GitHub と同じ、名前を正確に打ち込んで確かめる窓
-async function typedConfirm(title, html, expect, label) {
-  const p = modal(title, `<div>${html}</div><div style="margin-top:10px">確認のため <b><code>${escapeHtml(expect)}</code></b> と入れる</div>
-      <input id="gpTyped" autocomplete="off" spellcheck="false">`,
-    [{ label: "やめる", value: null }, { label, value: "__input", cls: "danger" }]);
-  const btn = [...$("mFoot").children].pop();   // 名前が一致するまで押せない（GitHub と同じ）
-  btn.disabled = true;
-  $("gpTyped").oninput = () => { btn.disabled = $("gpTyped").value.trim() !== expect; };
-  const v = await p;
-  if (v === null) return false;
-  if (v !== expect) { showToast("名前が一致しないので、やめた", "err", 4000); return false; }
-  return true;
-}
 
 // ---- 取り消し・途中で止まった操作をやめる ----
 $("gpUndo").onclick = async () => {
@@ -557,76 +402,4 @@ function renderOp() {
     try { const r = await gpost("abort"); await refresh(r); line(`${r.aborted}をやめて元に戻した`, "ok"); }
     catch (e) { line(e.message, "err"); }
   };
-}
-
-// 送り先のリポジトリの横の「👥 共同編集者」
-$("gpCollab").onclick = async () => {
-  const user = $("gpAccount").value;
-  if (!st?.remote || !user) return;
-  let admin = false;
-  try { admin = (await api(`/api/gh/repo?user=${enc(user)}&repo=${enc(st.remote)}`)).can_admin; } catch (e) { return line(e.message, "err"); }
-  collabDialog(user, st.remote, admin);
-};
-// ---- 共同編集者（招待する・招待中・参加している人・外す）----
-// 窓の中で操作が完結する（窓を閉じずに一覧を描き直す）
-async function collabDialog(user, full, admin) {
-  const p = modal(`${full} の共同編集者`, `<div class="gp-collab">
-      ${admin ? `<div class="kbd">相手の GitHub のユーザー名で招待する。相手は overleaf-compiler の一覧の「⤓ GitHub から取り込む」で参加して取り込める
-        （GitHub からのメールや通知からでも参加できる）。非公開のリポジトリは、招待された人しか見られない</div>
-      <div class="gp-row" style="margin-top:8px"><input id="gcQ" placeholder="GitHub のユーザー名" autocomplete="off" spellcheck="false" style="flex:1">
-        <select id="gcPerm"><option value="push">編集できる</option><option value="pull">見るだけ</option></select>
-        <button id="gcInvite" class="primary" style="flex:none">招待する</button></div>
-      <div id="gcFound" class="gc-found"></div>`
-      : '<div class="kbd" style="color:var(--warn)">このアカウントには管理の権限が無いので、見るだけ（招待はリポジトリの持ち主がする）</div>'}
-      <h4>参加している人</h4><div id="gcPeople" class="gc-list"><div class="dim">読み込み中…</div></div>
-      <h4>招待中（まだ参加していない）</h4><div id="gcInvites" class="gc-list"></div>
-      <div class="gp-row" style="margin-top:10px"><span class="kbd">アプリを使わない人には、GitHub の招待のページを送る</span><span class="gp-grow"></span>
-        <button id="gcCopy" style="flex:none">招待のページの URL をコピー</button></div></div>`,
-    [{ label: "閉じる", value: null }]);
-  let data = null;
-  const av = (u) => u.avatar ? `<img src="${escapeHtml(u.avatar)}&s=40" alt="">` : "";
-  const draw = () => {
-    $("gcPeople").innerHTML = data.people.map((u) => `<div class="gc-it">${av(u)}<b>${escapeHtml(u.login)}</b>
-        <span class="badge">${u.admin ? "持ち主・管理" : u.perm}</span><span class="gp-grow"></span>
-        ${admin && !u.admin && u.login !== user ? `<button data-rm="${escapeHtml(u.login)}" class="danger">外す</button>` : ""}</div>`).join("") || '<div class="dim">いない</div>';
-    $("gcInvites").innerHTML = data.invites.map((i) => `<div class="gc-it">${av(i)}<b>${escapeHtml(i.login)}</b>
-        <span class="badge warn">${i.perm}・招待中</span><span class="dim">${i.created ? ago(Date.parse(i.created) / 1000) : ""}</span><span class="gp-grow"></span>
-        ${admin ? `<button data-cancel="${i.id}">招待を取り消す</button>` : ""}</div>`).join("") || '<div class="dim">いない</div>';
-  };
-  const load = async (r) => { try { data = r || await api(`/api/gh/collaborators?user=${enc(user)}&repo=${enc(full)}`); draw(); } catch (e) { $("gcPeople").innerHTML = `<div class="dim">${escapeHtml(e.message)}</div>`; } };
-  load();
-  $("gcCopy").onclick = () => navigator.clipboard.writeText(`https://github.com/${full}/invitations`).then(() => showToast("コピーした", "ok", 1500));
-  if (admin) {
-    let timer = null;
-    $("gcQ").oninput = () => {   // 名前で探して、候補から選べる
-      clearTimeout(timer);
-      const q = $("gcQ").value.trim();
-      if (q.length < 2) { $("gcFound").innerHTML = ""; return; }
-      timer = setTimeout(async () => {
-        try {
-          const r = await api(`/api/gh/users?user=${enc(user)}&q=${enc(q)}`);
-          $("gcFound").innerHTML = r.users.map((u) => `<div class="gc-it pick" data-login="${escapeHtml(u.login)}">${av(u)}<b>${escapeHtml(u.login)}</b> <span class="dim">${escapeHtml(u.name)}</span></div>`).join("");
-        } catch {}
-      }, 350);
-    };
-    $("gcFound").onclick = (e) => { const it = e.target.closest("[data-login]"); if (it) { $("gcQ").value = it.dataset.login; $("gcFound").innerHTML = ""; } };
-    $("gcInvite").onclick = async () => {
-      const login = $("gcQ").value.trim().replace(/^@/, "");
-      if (!login) return $("gcQ").focus();
-      $("gcInvite").disabled = true;
-      try { await load(await post("/api/gh/invite", { user, repo: full, login, perm: $("gcPerm").value })); $("gcQ").value = ""; $("gcFound").innerHTML = "";
-            showToast(`${escapeHtml(login)} を招待した`, "ok", 3000); }
-      catch (e) { showToast(escapeHtml(e.message), "err", 6000); }
-      finally { $("gcInvite").disabled = false; }
-    };
-  }
-  $("mBody").onclick = async (e) => {
-    const b = e.target.closest("button[data-rm], button[data-cancel]"); if (!b) return;
-    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "本当に？ もう一度押す"; return; }   // 窓を重ねられないので、2回押して確かめる
-    b.disabled = true;
-    try { await load(await post("/api/gh/uninvite", { user, repo: full, login: b.dataset.rm || "", invite_id: b.dataset.cancel || "" })); }
-    catch (er) { showToast(escapeHtml(er.message), "err", 6000); b.disabled = false; }
-  };
-  await p;
-  $("mBody").onclick = null;
 }

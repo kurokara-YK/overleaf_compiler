@@ -127,26 +127,55 @@ def _default_browser() -> list[str] | None:
     return None
 
 
-# Windows の Chromium 系のブラウザ（既定のブラウザの ProgId の頭 → 実行ファイルの場所）
-WIN_BROWSERS = {"Vivaldi": r"Vivaldi\Application\vivaldi.exe", "Chrome": r"Google\Chrome\Application\chrome.exe",
-                "Brave": r"BraveSoftware\Brave-Browser\Application\brave.exe",
-                "MSEdge": r"Microsoft\Edge\Application\msedge.exe"}
+# Windows の Chromium 系のブラウザ（実行ファイルの名前 → 入っている場所）。--app のウィンドウで開ける
+WIN_BROWSERS = {"vivaldi.exe": r"Vivaldi\Application\vivaldi.exe", "chrome.exe": r"Google\Chrome\Application\chrome.exe",
+                "brave.exe": r"BraveSoftware\Brave-Browser\Application\brave.exe",
+                "msedge.exe": r"Microsoft\Edge\Application\msedge.exe"}
+# 既定のブラウザの ProgId の置き場所。Windows 11 の新しい版は UserChoiceLatest に置き、古い UserChoice は
+# 以前の値（Edge など）のまま残ることがあるので、新しい方を先に読む
+_ASSOC = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations"
+_PROGID_KEYS = [rf"{_ASSOC}\{scheme}\{k}" for k in (r"UserChoiceLatest\ProgId", "UserChoice") for scheme in ("https", "http")]
+
+
+def _windows_progid() -> str:
+    """既定のブラウザの ProgId（VivaldiHTM.xxxx・ChromeHTML・MSEdgeHTM・FirefoxURL-xxxx など）。分からなければ空。"""
+    import winreg
+    for key in _PROGID_KEYS:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                if prog := str(winreg.QueryValueEx(k, "ProgId")[0]).strip():
+                    return prog
+        except OSError:
+            continue
+    return ""
+
+
+def _progid_exe(prog: str) -> str | None:
+    """ProgId の開くコマンド（HKCR\\<ProgId>\\shell\\open\\command）から、ブラウザの実行ファイルの場所を取り出す。"""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{prog}\shell\open\command") as k:
+            cmd = str(winreg.QueryValueEx(k, "")[0])
+    except OSError:
+        return None
+    m = re.match(r'\s*"([^"]+)"|\s*(\S+)', cmd)
+    exe_path = m and (m.group(1) or m.group(2))
+    return exe_path if exe_path and Path(exe_path).is_file() else None
 
 
 def _default_browser_windows() -> list[str] | None:
-    """Windows の既定のブラウザ（レジストリの ProgId）を先に、入っている Chromium 系を探す。Edge は Windows に必ずある。"""
-    import winreg
-    prog = ""
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations"
-                            r"\http\UserChoice") as k:
-            prog = winreg.QueryValueEx(k, "ProgId")[0].lower()
-    except OSError:
-        pass
+    """Windows の既定のブラウザが Chromium 系なら、その実行ファイル（アプリのウィンドウで開く）。
+    既定のブラウザが Firefox など Chromium 系でなければ None（open_window が既定のブラウザのタブで開く）。
+    既定のブラウザが分からないときだけ、入っている Chromium 系を探す。"""
+    if prog := _windows_progid():
+        p = _progid_exe(prog)
+        if p and os.path.basename(p).lower() in WIN_BROWSERS:
+            return [p]
+        return None   # Chromium 系ではない（または開くコマンドが読めない）。既定のブラウザに任せる
     roots = [os.environ.get(v) for v in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)")]
-    for key in sorted(WIN_BROWSERS, key=lambda k: not prog.startswith(k.lower()) and not (k == "Chrome" and prog.startswith("chromehtml"))):
+    for rel in WIN_BROWSERS.values():
         for root in filter(None, roots):
-            p = Path(root) / WIN_BROWSERS[key]
+            p = Path(root) / rel
             if p.is_file():
                 return [str(p)]
     return None
@@ -308,11 +337,6 @@ def close_windows() -> bool:
             return True
     os.kill(pid, signal.SIGKILL)
     return True
-
-
-def open_terminal(cmd: list[str], cwd: Path | str | None = None) -> bool:
-    """新しい端末の窓で cmd を動かす（Open Claude in Terminal・Switch account）。"""
-    return compat.open_terminal(cmd, cwd)
 
 
 def _notify(msg: str) -> None:

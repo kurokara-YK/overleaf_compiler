@@ -22,7 +22,6 @@ import zipfile
 from pathlib import Path
 
 from . import compat, comments, pandoc, sync
-from .chats import ChatTabs
 from .builder import Watcher
 from .history import History
 from .overleaf import export_zip, import_zip
@@ -54,7 +53,6 @@ class Project:
         self.watcher = Watcher(tex)
         self.watcher.on_change = self._outside_changed
         self.watcher.start()
-        self.chats = ChatTabs(tex, revert=self.revert_since)   # 右のチャット欄のタブ（Claude Code・Codex）
         (tex.parent / STATE_FILE).write_text(json.dumps({"pid": os.getpid(), "port": port, "main": tex.name}))
         # まだ履歴に無いファイルは、今の中身を最初の版として残す（裏で）
         files = [tex.parent / f["path"] for f in list_tree(tex) if not f["dir"]]
@@ -62,7 +60,6 @@ class Project:
 
     def stop(self) -> None:
         self.watcher.stop()
-        self.chats.close_all()
         (self.tex.parent / STATE_FILE).unlink(missing_ok=True)
 
     def seen(self, tab: str | None) -> None:
@@ -384,39 +381,6 @@ class Project:
         self.history.record(e["path"], data, "restore")
         self.watcher.poke()
         return {"path": e["path"]}
-
-    def revert_since(self, t: float) -> list[str]:
-        """時刻 t より後に外（Codex・VS Code など）で変わったファイルを、t の直前の版に戻す（チャット欄の巻き戻し）。
-        ブラウザで直した分は戻さない。戻す前の中身も履歴に残るので、戻したことも取り消せる。"""
-        changed = {e["path"] for e in self.history.entries if e["time"] > t and e["kind"] == "outside"}
-        done = []
-        for rel in sorted(changed):
-            before = next((e for e in reversed(self.history.entries) if e["path"] == rel and e["time"] <= t), None)
-            try:
-                p = self._in_proj(rel)
-            except sync.SyncError:
-                continue
-            if before is None:   # t のあとに作られたファイル。中身を履歴に残してから消す
-                if p.is_file():
-                    self._record(p, "outside")
-                    self.history.record(rel, None, "delete")
-                    p.unlink()
-                    done.append(rel)
-                continue
-            data = self.history.blob(before)
-            if data is None or (p.is_file() and p.read_bytes() == data):
-                continue
-            if p.is_file():
-                self._record(p, "outside")
-            p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_name(p.name + ".overleaf-compiler-tmp")
-            tmp.write_bytes(data)
-            tmp.replace(p)
-            self.history.record(rel, data, "restore")
-            done.append(rel)
-        if done:
-            self.watcher.poke()
-        return done
 
     # ---- 原稿の複製（Overleaf の Make a copy）----
     def copy_project(self, body: dict) -> dict:

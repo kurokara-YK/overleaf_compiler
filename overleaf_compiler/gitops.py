@@ -1,18 +1,14 @@
-"""Git の画面（ヘッダの ⎇ Git）。2つの使い方を切り替える。
+"""Git の画面（ヘッダの ⎇ Git）。
 
-  - 原稿（既定）：data の下のフォルダ（要旨・論文など）を、選んだ GitHub のアカウント・リポジトリ・ブランチへ上げる。
-    GitHub への入り方は gh のデバイスコードでのログイン（ghauth.py）。push・取り込みのときだけ、そのアカウントの
-    権限を git に渡す（git の全体の設定は変えない）。送り先などはそのフォルダのリポジトリの設定に覚える。
-  - 本体：overleaf-compiler 自身のリポジトリ。本体は公開リポジトリを clone して使うものなので、push は
-    ログインした人自身の GitHub のリポジトリ（送り先 mine）へ送り、元のリポジトリ（origin）には送らない。
-    「最新版に更新」は元のリポジトリ（origin）から取り込む。
+data の下のフォルダ（要旨・論文など）を、選んだ GitHub のアカウント・リポジトリ・ブランチへ上げる。
+GitHub への入り方は gh のデバイスコードでのログイン（ghauth.py）。push・取り込みのときだけ、そのアカウントの
+権限を git に渡す（git の全体の設定は変えない）。送り先などはそのフォルダのリポジトリの設定に覚える。
 
 守ること
   - Overleaf の Git（git.overleaf.com）には上げない（Overleaf は操作しない）
   - 強制 push はしない。push の前に、送り先と送るコミットを画面で見せる
-  - 公開リポジトリ（本体・公開の原稿のリポジトリ）では、コミットの前に個人名などが無いか調べる
-  - 本体では、data/ の下は data/sample 以外コミットできない
-  - 自動で書いたメッセージから Co-Authored-By などの署名を取り除く
+  - 公開の原稿のリポジトリでは、コミットの前に個人名などが無いか調べる
+  - メッセージから Co-Authored-By などの署名を取り除く
 """
 from __future__ import annotations
 
@@ -21,13 +17,11 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 from . import ghauth
-from .install import CONFIG, REPO, config
+from .install import CONFIG, config
 
-MAX_DIFF = 40000   # 自動作成に渡す差分の長さの上限（文字）
 DATA: Path | None = None   # data の場所（server.py の serve が入れる）
 NAME = re.compile(r"[A-Za-z0-9._/\-]+")
 GITIGNORE = """# LaTeX の中間生成物（overleaf-compiler が作った .gitignore）
@@ -61,16 +55,12 @@ class GitError(Exception):
 
 
 class Ctx:
-    """どのリポジトリを扱うか。p の mode が tool なら本体、それ以外は data の下の dir のフォルダ。"""
+    """どのリポジトリを扱うか。data の下の dir のフォルダ。"""
 
     def __init__(self, p: dict | None):
         p = p or {}
-        self.mode = "tool" if p.get("mode") == "tool" else "data"
-        # push の送り先。原稿は origin、本体は自分の GitHub（mine。origin は元の公開リポジトリで、取り込みにだけ使う）
-        self.remote = "mine" if self.mode == "tool" else "origin"
-        if self.mode == "tool":
-            self.root, self.rel = REPO, ""
-            return
+        self.mode = "data"
+        self.remote = "origin"   # push の送り先
         if DATA is None:
             raise GitError("data の場所が分からない")
         self.rel = str(p.get("dir", "")).strip("/")
@@ -113,16 +103,9 @@ class Ctx:
     def set_cfg(self, key: str, value: str) -> None:
         self.git("config", f"overleaf-compiler.{key}", value)
 
-    def forbidden(self, path: str) -> bool:
-        """本体では、原稿（data/ の下。data/sample は除く）はコミットさせない。"""
-        if self.mode != "tool":
-            return False
-        p = path.replace("\\", "/")
-        return p.startswith("data/") and not p.startswith("data/sample/") and p != "data/.gitkeep"
-
     def public(self) -> bool:
-        """公開リポジトリか（個人名などを調べる）。本体はいつも公開とみなす。"""
-        return self.mode == "tool" or self.cfg("private") == "false"
+        """公開リポジトリか（個人名などを調べる）。"""
+        return self.cfg("private") == "false"
 
 
 def _overleaf(url: str) -> bool:
@@ -134,8 +117,6 @@ def status(q: dict | None = None) -> dict:
     c = Ctx(q)
     base = {"mode": c.mode, "dir": c.rel, "repo": c.root.name}
     if not c.is_repo():
-        if c.mode == "tool":
-            raise GitError(f"{REPO} は Git のリポジトリではない")
         inner = c.git("rev-parse", "--show-toplevel", check=False).strip()   # 外側のリポジトリ（本体）は使わない
         return {**base, "is_repo": False, "outer": bool(inner) and Path(inner).resolve() != c.root}
     branch = c.git("branch", "--show-current").strip() or "(detached)"
@@ -149,12 +130,6 @@ def status(q: dict | None = None) -> dict:
         ahead, behind = int(a or 0), int(b or 0)
     elif has_head:
         ahead = len([x for x in c.git("rev-list", "HEAD", check=False).split() if x])
-    # 本体：元の公開リポジトリ（origin）に、取り込める新しいコミットがあるか
-    updates = 0
-    if c.mode == "tool" and has_head and c.git("rev-parse", "--verify", "-q", f"origin/{branch}", check=False).strip():
-        updates = int(c.git("rev-list", "--count", f"HEAD..origin/{branch}", check=False).strip() or 0)
-        if not url:
-            behind = updates
     files = []
     items = c.git("status", "--porcelain=v1", "-z", "-uall").split("\0")
     i = 0
@@ -167,14 +142,13 @@ def status(q: dict | None = None) -> dict:
         if xy[0] in "RC":   # 名前の変更は、次の項目が元の名前
             i += 1
         kind = "?" if xy == "??" else "U" if "U" in xy or xy in ("AA", "DD") else "D" if "D" in xy else "A" if "A" in xy else "R" if "R" in xy else "M"
-        files.append({"path": path, "kind": kind, "forbidden": c.forbidden(path)})
+        files.append({"path": path, "kind": kind})
     m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", url)
     head_pushed = bool(upstream and has_head and not ahead)   # 今のコミットは GitHub にもある
     return {**base, "is_repo": True, "has_head": has_head, "head_pushed": head_pushed, "op": _op(c),
             "conflicts": [f["path"] for f in files if f["kind"] == "U"], "branch": branch, "target": target, "upstream": upstream, "ahead": ahead,
             "behind": behind, "files": files, "remote_url": url, "remote": m.group(1) if m else "",
             "account": c.cfg("account"), "private": c.cfg("private") != "false", "public_check": c.public(),
-            "updates": updates, "origin_url": c.git("remote", "get-url", "origin", check=False).strip() if c.mode == "tool" else url,
             "last": c.git("log", "-1", "--format=%h %s", check=False).strip() if has_head else ""}
 
 
@@ -333,11 +307,9 @@ def checkout(body: dict) -> dict:
 
 def fetch(body: dict | None = None) -> dict:
     c = Ctx(body)
-    if c.mode == "tool":   # 元の公開リポジトリは、ログインなしで見られる
-        c.git("fetch", "--prune", "origin", timeout=120, check=False)
     if c.git("remote", "get-url", c.remote, check=False).strip():
         c.git("fetch", "--prune", c.remote, timeout=120, auth=True)
-    elif c.mode == "data":
+    else:
         raise GitError("送り先が決まっていない")
     return status(body)
 
@@ -345,9 +317,6 @@ def fetch(body: dict | None = None) -> dict:
 def pull(body: dict | None = None) -> dict:
     c = Ctx(body)
     st = status(body)
-    if c.mode == "tool":   # 本体の最新版は、元の公開リポジトリ（origin）から取り込む
-        out = c.git("pull", "--ff-only", "origin", st["branch"], timeout=180)
-        return {**status(body), "message": out.strip()[-800:] or "最新になっている"}
     target = st.get("target") or st.get("branch")
     c.git("fetch", "origin", timeout=120, auth=True)
     if not c.git("rev-parse", "--verify", "-q", f"origin/{target}", check=False).strip():
@@ -420,7 +389,7 @@ TRAILER = re.compile(r"^\s*(Co-Authored-By|Generated[- ]with|🤖)[^\n]*$", re.I
 
 
 def clean_message(msg: str) -> str:
-    """署名（Co-Authored-By: Claude など）と、前後の余分な空行・コードの囲みを取り除く。"""
+    """署名（Co-Authored-By など）と、前後の余分な空行・コードの囲みを取り除く。"""
     msg = re.sub(r"^```[a-z]*\n|\n```$", "", msg.strip())
     msg = TRAILER.sub("", msg)
     lines = msg.strip().split("\n")
@@ -439,9 +408,6 @@ def commit(body: dict) -> dict:
         raise GitError("コミットするファイルを選ぶ")
     if not msg:
         raise GitError("コミットメッセージが空")
-    bad = [p for p in paths if c.forbidden(p)]
-    if bad:
-        raise GitError("原稿（data/ の下）は本体にコミットできない: " + ", ".join(bad[:5]))
     if c.public() and not body.get("force_private"):
         hits = scan(body, paths)
         if hits:
@@ -540,9 +506,6 @@ def push(body: dict) -> dict:
     target = str(body.get("branch") or st.get("target") or st["branch"]).strip()
     if not NAME.fullmatch(target):
         raise GitError("ブランチの名前に使えない文字がある")
-    if c.mode == "tool" and url == c.git("remote", "get-url", "origin", check=False).strip() \
-            and c.cfg("account") and f"/{c.cfg('account')}/" not in url.replace("github.com:", "github.com/") + "/":
-        raise GitError("元の公開リポジトリには送らない。自分の GitHub のリポジトリを送り先に選ぶ")
     args = ["push", "-u", c.remote, f"HEAD:refs/heads/{target}"]   # 強制 push はしない
     try:
         c.git(*args, timeout=180, auth=True)
@@ -555,65 +518,7 @@ def push(body: dict) -> dict:
     return {**status(body), "pushed": target}
 
 
-# ---- コミットメッセージの自動作成 ----
-def generate(body: dict) -> dict:
-    """選んだファイルの変更から、コミットメッセージを書かせる（Claude Code・Codex・Copilot）。"""
-    c = Ctx(body)
-    paths = [p for p in body.get("paths", []) if isinstance(p, str) and not c.forbidden(p)]
-    if not paths:
-        raise GitError("コミットするファイルを選ぶ")
-    changes = "\n".join(f"### {p}\n{diff({**body, 'path': p})['diff']}" for p in paths)
-    changes = changes if len(changes) <= MAX_DIFF else changes[:MAX_DIFF] + "\n…（長いので省いた）"
-    recent = c.git("log", "-8", "--format=%s%n%b%n---", check=False) if c.is_repo() else ""
-    what = "LaTeX の原稿" if c.mode == "data" else "ソフトウェア"
-    prompt = (f"次の変更（{what}）のための git のコミットメッセージを1つ書いて。メッセージだけを出力する（前置き・説明・コードの囲みは不要）。\n"
-              "1行目に日本語の短い要約、空行、そのあと「- 」で始まる箇条書きで主な変更。最近のコミットがあれば、その書き方に合わせる。\n"
-              "Co-Authored-By などの署名は付けない。\n\n"
-              f"## 最近のコミット\n{recent[:3000] or '（まだ無い）'}\n\n## 変更\n{changes}")
-    engine = body.get("engine", "claude")
-    if engine == "codex":
-        from .codex import find_codex
-        exe = find_codex()
-        if not exe:
-            raise GitError("codex コマンドが見つからない")
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "msg.txt"
-            r = subprocess.run([exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral",
-                                "--color", "never", "-o", str(out), "-"], input=prompt, capture_output=True, text=True,
-                               timeout=240, cwd=tmp)
-            text = out.read_text() if out.exists() else ""
-            if not text.strip():
-                raise GitError((r.stderr or r.stdout).strip()[-800:] or "Codex が書けなかった")
-    elif engine == "copilot":
-        exe = shutil.which("copilot")
-        if not exe:
-            raise GitError("GitHub Copilot の CLI（copilot）が入っていない")
-        r = subprocess.run([exe, "-p", prompt], capture_output=True, text=True, timeout=240, cwd=tempfile.gettempdir())
-        text = r.stdout
-        if r.returncode or not text.strip():
-            raise GitError((r.stderr or r.stdout).strip()[-800:] or "Copilot が書けなかった")
-    else:
-        from .claude import find_claude
-        exe = find_claude()
-        if not exe:
-            raise GitError("claude コマンドが見つからない")
-        r = subprocess.run([exe, "-p", "--tools", "", "--no-session-persistence", "--model", "sonnet",
-                            "--output-format", "text"], input=prompt, capture_output=True, text=True, timeout=240,
-                           cwd=tempfile.gettempdir())
-        text = r.stdout
-        if r.returncode or not text.strip():
-            raise GitError((r.stderr or r.stdout).strip()[-800:] or "Claude Code が書けなかった")
-    return {"message": clean_message(text)}
-
-
-def engines(_=None) -> dict:
-    from .claude import find_claude
-    from .codex import find_codex
-    return {"claude": bool(find_claude()), "codex": bool(find_codex()), "copilot": bool(shutil.which("copilot"))}
-
-
-# ---- 画面とのやり取り（server.py から呼ぶ）----
-GET = {"status": status, "branches": local_branches, "diff": diff, "private": get_private, "engines": engines,
+GET = {"status": status, "branches": local_branches, "diff": diff, "private": get_private,
        "outgoing": outgoing, "folders": folders, "last_commit": last_commit}
 POST = {"init": init, "connect": connect, "disconnect": disconnect, "checkout": checkout, "fetch": fetch,
-        "pull": pull, "clone": clone, "commit": commit, "undo": undo, "abort": abort, "push": push, "generate": generate, "private": set_private}
+        "pull": pull, "clone": clone, "commit": commit, "undo": undo, "abort": abort, "push": push, "private": set_private}

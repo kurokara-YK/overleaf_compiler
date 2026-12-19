@@ -9,7 +9,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).parents[1]
-ICON = ROOT / "build" / "overleaf-compiler.ico"   # build.ps1 が share/overleaf-compiler.svg から作る
+ICON = ROOT / "share" / "overleaf-compiler.ico"   # 16〜256px（packaging/make_ico.py で SVG から作ったもの）
 
 a = Analysis(
     [str(ROOT / "packaging" / "entry.py")],

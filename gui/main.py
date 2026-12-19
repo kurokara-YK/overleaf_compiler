@@ -141,8 +141,6 @@ class Settings(QWidget):
         s = install.status()
         self.req.addLayout(status_row("TeX Live", bool(s["latexmk"]), s["latexmk"] or "入っていない（セットアップで入れる）"))
         self.req.addLayout(status_row("pandoc", bool(s["pandoc"]), s["pandoc"] or "入っていない（Word などへの書き出しだけが使えない）"))
-        self.req.addLayout(status_row("Claude Code", True if s["claude"] else None, s["claude"] or "無くてもよい（右のチャット欄に使う）"))
-        self.req.addLayout(status_row("Codex", True if s["codex"] else None, s["codex"] or "無くてもよい（右のチャット欄で Codex を使う）"))
         self.req.addLayout(status_row("コマンド", s["command"], "端末で overleaf-compiler を使える" if s["command"] else "まだ（セットアップで作る）"))
         self.req.addLayout(status_row("スタートメニュー" if compat.WINDOWS else "アプリの一覧", s["launcher"],
                                       "登録済み" if s["launcher"] else "まだ（セットアップで登録する）"))
